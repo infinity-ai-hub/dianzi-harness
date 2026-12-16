@@ -1,27 +1,31 @@
-/** Official DeepSeek Harness occupants: the profile-gated sidebar brand slots and the home whale frame layer. */
-import type { Context as ClientContext } from '@deepseek-ai/cordis'
+/** Dianzi sidebar, account and home contributions. */
+import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
+import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
-import { PixelWhale } from './home-whale/PixelWhale.tsx'
-import { OfficialBrandMark, OfficialBrandName } from './Brand.tsx'
+import { Account, BrandMark, BrandName, HomeFrame, HomeHeading } from './Brand.tsx'
+import { dictionaries } from './locales.ts'
 
-/** Required services: the UI slot registry, and `theme`, whose owner publishes the `useTheme` prop the whale reads. */
-export const inject = ['slots', 'theme']
+/** Client services used by the brand contributions. */
+export const inject = ['slots', 'locale']
 
 /**
- * Fill official sidebar artwork and frame the blank home with the whale decoration.
+ * Register each contribution for the lifetime of its declaring surface.
  * @param ctx - Client root context.
  */
-export function apply(ctx: ClientContext): void {
+export function apply(ctx: Context): void {
+  ctx.effect(() => ctx.locale.register('dianzi', dictionaries), 'Dianzi dictionaries')
+  ctx.slots.inject('sidebar.brand.mark', () => ctx.slots.register({ name: 'sidebar.brand.mark' }, BrandMark))
+  ctx.slots.inject('sidebar.brand.name', () => ctx.slots.register({ name: 'sidebar.brand.name', locale: 'dianzi' }, BrandName))
+  ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register({
+    name: 'sidebar.footer.action', id: 'dianzi-account', locale: 'dianzi',
+  }, Account))
+  ctx.slots.inject('conversation.hero.brand.mark', () => ctx.slots.register({ name: 'conversation.hero.brand.mark' }, BrandMark))
+  ctx.slots.inject('conversation.hero.headline', () => ctx.slots.register({
+    name: 'conversation.hero.headline', id: 'dianzi-heading', locale: 'dianzi',
+  }, HomeHeading))
   ctx.slots.inject('conversation.hero.frame', () => ctx.slots.register({
-    name: 'conversation.hero.frame',
-    id: 'pixel-whale',
-  }, PixelWhale))
-  if (process.env.DSH_CLIENT_BUILD_PROFILE !== 'official') return
-  ctx.slots.inject('sidebar.brand.mark', () =>
-    ctx.slots.inject('sidebar.brand.name', function* () {
-      yield ctx.slots.register({ name: 'sidebar.brand.mark' }, OfficialBrandMark)
-      yield ctx.slots.register({ name: 'sidebar.brand.name' }, OfficialBrandName)
-    }))
+    name: 'conversation.hero.frame', id: 'dianzi-home',
+  }, HomeFrame))
 }

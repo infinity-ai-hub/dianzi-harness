@@ -107,7 +107,7 @@ function mountFrame(windowWidth = frameWidth, content?: AppFrameProps['renderSlo
       useWorkspaces={sel => sel(workspaceState)}
       {...allowAllAccess}
       {...responsiveHooks()} {...themeHooks()}
-      t={key => key === 'brand.localBuild' ? 'DSH Local Build' : key}
+      t={key => key === 'brand.product' ? 'DSH Local Build' : key}
     />
   )
   const utils = render(element())

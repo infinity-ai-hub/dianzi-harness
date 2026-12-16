@@ -52,6 +52,7 @@ vi.mock('../src/crash-report.ts', async importOriginal => ({
 vi.mock('electron', () => ({
   clipboard: { writeText: state.copy },
   app: {
+    getName: () => 'DeepSeek Harness',
     isPackaged: false,
     name: 'Harness',
     requestSingleInstanceLock: () => true,

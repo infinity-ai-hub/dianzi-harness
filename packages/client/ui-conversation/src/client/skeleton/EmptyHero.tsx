@@ -150,7 +150,6 @@ export function HeroShell({ t, renderSlot, headline, standalone = false, childre
     <div className={css.root}>
       <div className={css.stack}>
         <div className={css.headline}>
-          {/* figma 34:10412: fish 34×25 leading the headline, gap 10. */}
           <span
             className={css.fishHitbox}
             onPointerEnter={(event) => {
@@ -161,13 +160,12 @@ export function HeroShell({ t, renderSlot, headline, standalone = false, childre
             }}
             onPointerLeave={() => { setHovering(false) }}
           >
-            {renderSlot('conversation.hero.brand.mark', { size: 34 }, {
+            {renderSlot('conversation.hero.brand.mark', { size: 36 }, {
               fallback: <HeroFish hovering={hovering} />,
             })}
           </span>
           <span className={css.titleGroup}>
             {title}
-            {headline === undefined && <span className={css.previewBadge}>{t('hero.preview')}</span>}
           </span>
         </div>
         <div className={css.body}>

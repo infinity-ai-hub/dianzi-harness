@@ -1,0 +1,210 @@
+.name {
+  font-size: 16px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.wash {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--dianzi-wash);
+}
+
+.anchor.anchor {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+
+.account {
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  padding: 9px;
+  gap: 8px;
+  margin: 4px;
+  border: none;
+  border-radius: 14px;
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  font-size: 14px;
+  text-align: start;
+  cursor: pointer;
+}
+
+.account[data-wide='false'] {
+  padding: 2px;
+  margin: 0;
+  background: transparent;
+}
+
+.account:is(:hover, :focus-visible, [aria-expanded='true']) {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.identity, .balance, .amount {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.amount {
+  gap: 4px;
+  font-size: 12px;
+  color: var(--dsw-alias-label-secondary);
+  margin-top: 3px;
+}
+
+.avatar {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--dsw-alias-bg-layer-2);
+  color: var(--dsw-alias-label-secondary);
+  flex: none;
+}
+
+.caption, .caption strong {
+  min-width: 0;
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.intro {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 12px 0 4px;
+  text-align: center;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.intro strong {
+  color: var(--dsw-alias-label-primary);
+  font-size: 21px;
+}
+
+.actions {
+  display: grid;
+  width: 100%;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.primary {
+  border: none;
+  background: #cd3b07;
+  color: white;
+  border-radius: 12px;
+  padding: 12px;
+  font-weight: 600;
+  text-align: center;
+  cursor: pointer;
+}
+
+.primary:disabled { opacity: .5; cursor: default; }
+.primary:hover:enabled { filter: brightness(1.1); }
+
+.record {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 0;
+  font-size: 14px;
+  border-bottom: 1px solid var(--dsw-alias-border-l3);
+  font-variant-numeric: tabular-nums;
+}
+
+.record small {
+  display: block;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.dialog.dialog {
+  width: min(428px, 100%);
+  max-height: 100%;
+  gap: 12px;
+}
+
+.content {
+  overflow: auto;
+}
+
+.external {
+  font-size: 12px; color: var(--dsw-alias-label-secondary);
+}
+
+.profile, .login, .details, .recharge, .logout {
+  display: block;
+  width: 16px;
+  height: 16px;
+  background: currentColor;
+  mask: var(--glyph) center / contain no-repeat;
+}
+
+.profile { --glyph: url('./assets/profile.svg'); }
+.login { --glyph: url('./assets/login.svg'); }
+.details { --glyph: url('./assets/details.svg'); }
+.recharge { --glyph: url('./assets/recharge.svg'); }
+.logout { --glyph: url('./assets/logout.svg'); }
+
+.rule {
+  margin: 4px 8px;
+  border-top: 1px solid var(--dsw-alias-border-l3);
+}
+
+.plans {
+  display: grid;
+  gap: 16px;
+}
+
+.options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(94px, 100%), 1fr));
+  gap: 8px;
+}
+
+.option {
+  background: var(--dianzi-card);
+  border: 1px solid var(--dsw-alias-border-l3);
+  color: inherit;
+  border-radius: 12px;
+  padding: 12px;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.option:disabled { opacity: 0.55; }
+.option:is(:hover, [aria-pressed='true']):enabled {
+  background: var(--dianzi-tint);
+  border-color: var(--dianzi-accent);
+}
+
+.popup.popup[data-anchor-side='right'] {
+  top: var(--dsh-menu-window-top);
+  bottom: max(12px, anchor(bottom));
+  align-self: end;
+  min-width: min(200px, 80vw);
+}
+
+@media (max-width: 540px) {
+  .popup.popup[data-anchor-side='right'] {
+    left: 12px;
+    bottom: calc(anchor(top) + 4px);
+  }
+}
+
+.plans label { display: grid; gap: 8px; font-size: 13px; }
+.plans strong:first-child { background: var(--dianzi-tint); padding: 16px; border-radius: 12px; }
+button.option { cursor: pointer; }

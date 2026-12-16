@@ -235,6 +235,13 @@ Desktop 在 Host 启动后、打开工作区前检查模型 API Key 引用是否
 
 ## 打包
 
+点子开工的 Apple Silicon 本地预览版直接进入工作区。侧栏通过独立网关窗口登录或注册，主进程经 New API 读取余额、消费记录和充值档位，确认报价后才创建订单。模型凭据独立配置。在本目录运行以下命令，产物位于 `.desktop-build/dianzi-local/mac-arm64/点子开工.app`。
+
+```sh
+pnpm run package:mac:arm64:unsigned --dir
+DSH_DESKTOP_UNSIGNED=1 DSH_DESKTOP_APP_ID=com.dianzikaigong.harness.preview DSH_DESKTOP_BUILD_COMMIT="$(git rev-parse HEAD)" DSH_DESKTOP_BUILD_DIRTY=1 pnpm exec electron-builder --config scripts/dianzi-mac.mjs --mac --arm64 --publish never --dir
+```
+
 <a id="release-versions"></a>
 <a id="upload-updates"></a>
 <a id="windows-ev-signing"></a>

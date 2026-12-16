@@ -235,6 +235,13 @@ The welcome window follows system appearance with the design’s Platform light/
 
 ## Package
 
+The Dianzi Apple Silicon preview opens the workspace directly. A separate gateway window handles sign-in and registration. The main process reads balance, usage and top-up options from New API and creates orders after quote confirmation. Configure model credentials separately. Run these commands here to build `.desktop-build/dianzi-local/mac-arm64/点子开工.app`.
+
+```sh
+pnpm run package:mac:arm64:unsigned --dir
+DSH_DESKTOP_UNSIGNED=1 DSH_DESKTOP_APP_ID=com.dianzikaigong.harness.preview DSH_DESKTOP_BUILD_COMMIT="$(git rev-parse HEAD)" DSH_DESKTOP_BUILD_DIRTY=1 pnpm exec electron-builder --config scripts/dianzi-mac.mjs --mac --arm64 --publish never --dir
+```
+
 <a id="release-versions"></a>
 <a id="upload-updates"></a>
 <a id="windows-ev-signing"></a>

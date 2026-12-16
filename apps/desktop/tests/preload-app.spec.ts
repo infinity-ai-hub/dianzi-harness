@@ -343,3 +343,15 @@ it('exposes nightly confirmation separately from public channel selection', asyn
     [DESKTOP_IPC.updatesChannelSet, 'develop'], [DESKTOP_IPC.updatesChannelUnlock],
   ])
 })
+
+it.each([
+  ['dsh-app://app/', true, true],
+  ['dsh-app://app/', false, false],
+  ['https://platform.dianzikaigong.com/', true, false],
+] as const)('scopes the gateway bridge to the workspace (%s, main frame %s)', async (url, isMainFrame, expected) => {
+  vi.stubGlobal('process', { ...process, isMainFrame })
+  vi.stubGlobal('location', new URL(url))
+  await import('../src/preload-app.ts')
+  const bridge = electron.contextBridge.exposeInMainWorld.mock.calls.find(([name]) => name === 'dianziAccount')
+  expect(Boolean(bridge)).toBe(expected)
+})

@@ -37,3 +37,30 @@ body {
 [data-dsh-automatic-focus]:focus:focus-visible {
   outline: none;
 }
+
+/* Dianzi workspace palette. */
+body:not([data-ds-dark-theme]) {
+  --dianzi-accent: #ff4500;
+  --dianzi-tint: #fff0eb;
+  --dianzi-card: #f5f5f5;
+  --dsw-specific-sidebar-fill: #fff;
+  --dsw-static-deepseek-50: #fff5f0;
+  --dsw-static-deepseek-100: var(--dianzi-tint);
+  --dsw-static-deepseek-450: var(--dianzi-accent);
+  --dsw-static-deepseek-500: #d83c00;
+  --dsw-static-deepseek-600: #b53505;
+}
+
+html body[data-ds-dark-theme] {
+  --dianzi-accent: #ff8254;
+  --dianzi-tint: #40271f;
+  --dianzi-card: #303030;
+  --dsw-specific-sidebar-fill: #222;
+  --dsw-static-deepseek-450: var(--dianzi-accent);
+  --dsw-static-deepseek-400: var(--dianzi-accent);
+  --dsw-static-deepseek-500: #ff7543;
+}
+
+body {
+  --dianzi-wash: radial-gradient(ellipse 65% 55% at 50% 26%, color-mix(in srgb, var(--dianzi-tint) 38%, transparent), transparent);
+}
