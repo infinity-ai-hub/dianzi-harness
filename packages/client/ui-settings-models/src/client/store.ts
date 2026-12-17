@@ -280,7 +280,8 @@ export class ModelsSettingsStore {
       this.failLoad(mirrored.error)
       return
     }
-    const providers = joinProviderDirectory(registered.value, declared.value)
+    const providers = joinProviderDirectory(registered.value, declared.value).filter(entry =>
+      !('dianziAccount' in globalThis) || !['deepseek-account', 'deepseek-official'].includes(entry.provider))
     const writable = mirrored.view.writable
     const views: readonly SettingsNamespaceView[] = mirrored.view.namespaces
     const namespaces = new Map(views.map(view => [view.ns, view]))

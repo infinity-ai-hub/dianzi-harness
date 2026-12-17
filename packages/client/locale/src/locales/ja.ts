@@ -34,6 +34,7 @@ export const ja = {
   'collapse': '折りたたむ',
   'expand': '展開',
   'back': '戻る',
+  'brand.product': '点子开工',
   'brand.localBuild': 'DSHローカルビルド',
   'workspace.defaultName': 'デフォルトワークスペース',
   'unknown': '不明',

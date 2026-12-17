@@ -144,6 +144,8 @@ export interface SettingsGeneralItemOwnerProps {
 
 /** Caller props of the `settings.section.view` Factory. */
 export interface SettingsSectionViewProps {
+  /** Select a sibling section when the enclosing surface has navigation. */
+  selectSection?: (id: string) => void
   /** The `settings.section` entry id to render. */
   id: string
   /** The rendering surface's leave action. */
@@ -170,6 +172,8 @@ export interface SettingsHeaderOwnerProps {
  * onboarding coordinator's `openSection`/`complete` precedent, inverted.
  */
 export interface SettingsSectionOwnerProps {
+  /** Select a sibling section when the enclosing surface has navigation. */
+  selectSection?: (id: string) => void
   /** Leave the page: close the settings panel, or on the Plugins page return to the view the page was opened from. */
   close: () => void
 }

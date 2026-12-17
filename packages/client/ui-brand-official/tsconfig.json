@@ -12,6 +12,9 @@
       "path": "../../../vendor/cordis"
     },
     {
+      "path": "../locale/tsconfig.client.json"
+    },
+    {
       "path": "../ui-renderer"
     },
     {
@@ -19,6 +22,9 @@
     },
     {
       "path": "../ui-sidebar"
+    },
+    {
+      "path": "../ui-settings/tsconfig.client.json"
     },
     {
       "path": "../ui-slots"

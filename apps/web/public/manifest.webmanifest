@@ -1,6 +1,6 @@
 {
-  "name": "DeepSeek Harness",
-  "short_name": "DSH",
+  "name": "点子开工",
+  "short_name": "点子开工",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

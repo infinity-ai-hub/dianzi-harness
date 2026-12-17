@@ -235,6 +235,13 @@ Desktop 在 Host 启动后、打开工作区前检查模型 API Key 引用是否
 
 ## 打包
 
+点子开工的 Apple Silicon 本地预览版直接进入工作区。在「设置 → 账号与余额」中通过系统浏览器登录或注册，主进程经 New API 读取余额、消费记录和充值档位，确认报价后才创建订单。登录或恢复会话后自动同步兼容模型。首次缺少专用令牌时，客户端经确认后创建长期有效、不单独限额的 dianzi-harness 令牌。新令牌使用自动分组。旧版默认令牌没有可用模型、且自动分组有模型时，客户端会在用户确认后切换分组。退出登录会移除本机专用凭据和模型配置，可在平台撤销令牌。在本目录运行以下命令，产物位于 `.desktop-build/dianzi-local/mac-arm64/点子开工.app`。
+
+```sh
+pnpm run package:mac:arm64:unsigned --dir
+DSH_DESKTOP_UNSIGNED=1 DSH_DESKTOP_APP_ID=com.dianzikaigong.harness.preview DSH_DESKTOP_BUILD_COMMIT="$(git rev-parse HEAD)" DSH_DESKTOP_BUILD_DIRTY=1 pnpm exec electron-builder --config scripts/dianzi-mac.mjs --mac --arm64 --publish never --dir
+```
+
 <a id="release-versions"></a>
 <a id="upload-updates"></a>
 <a id="windows-ev-signing"></a>

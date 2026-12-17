@@ -140,3 +140,8 @@ if (location.protocol === `${SCHEME}:` && location.hostname === 'app') {
     onChange: (locale: string) => { ipcRenderer.send(DESKTOP_IPC.localeChanged, locale) },
   })
 }
+
+if (process.isMainFrame && location.protocol === `${SCHEME}:` && location.hostname === 'app') {
+  contextBridge.exposeInMainWorld('dianziAccount', (action: string, amount?: number) =>
+    ipcRenderer.invoke('dianzi:account', action, amount))
+}

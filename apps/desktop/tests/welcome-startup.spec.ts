@@ -32,6 +32,7 @@ const state = vi.hoisted(() => ({
   openDevTools: vi.fn(),
   closeWelcome: vi.fn(),
   welcomeLocale: undefined as DesktopLocale | undefined,
+  productName: 'DeepSeek Harness',
   preference: 'zh',
   themePreference: 'system',
   hasApiKey: false,
@@ -52,6 +53,7 @@ vi.mock('../src/crash-report.ts', async importOriginal => ({
 vi.mock('electron', () => ({
   clipboard: { writeText: state.copy },
   app: {
+    getName: () => state.productName,
     isPackaged: false,
     name: 'Harness',
     requestSingleInstanceLock: () => true,
@@ -178,7 +180,8 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-it.each([false, true])('starts welcome onboarding without carrying update focus into login or skip (Windows update=%s)', async (updated) => {
+function setupStartup(updated: boolean, productName: string) {
+  state.productName = productName
   vi.resetModules()
   vi.clearAllMocks()
   state.preference = 'zh'
@@ -198,6 +201,18 @@ it.each([false, true])('starts welcome onboarding without carrying update focus 
   vi.stubEnv('DSH_DESKTOP_OPEN_DEVTOOLS', '0')
   vi.stubEnv('DSH_DESKTOP_MANDATORY_UPDATE_CONFIG', undefined)
   vi.stubEnv('DSH_DESKTOP_UPDATE_JOURNAL_DIR', undefined)
+}
+
+it('opens the Dianzi workspace directly without model credentials or a DeepSeek account', async () => {
+  setupStartup(false, '点子开工')
+  await import('../src/main.ts')
+  await vi.waitFor(() => { expect(state.showWorkspace).toHaveBeenCalledOnce() })
+  expect(state.beforeWelcome).not.toHaveBeenCalled()
+  expect(state.dialogLocale!().messages.aboutProduct).toBe('点子开工')
+})
+
+it.each([false, true])('starts welcome onboarding without carrying update focus into login or skip (Windows update=%s)', async (updated) => {
+  setupStartup(updated, 'DeepSeek Harness')
   const reading = Promise.withResolvers<undefined>()
   const loading = Promise.withResolvers<undefined>()
   state.beforeRead.mockReturnValueOnce(reading.promise)

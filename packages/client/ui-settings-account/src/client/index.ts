@@ -78,6 +78,7 @@ export function apply(ctx: Context): void {
   /** @param locale - requested language. @returns client metadata with the current timezone. */
   const client = (locale: string) => accountClientMetadata(locale, process.env.DSH_CLIENT_VERSION)
   ctx.provide('accountUi', { getSnapshot: () => snapshot, clientMetadata: client })
+  if ('dianziAccount' in globalThis) return
   let revision = 0
   let refreshing: Promise<void> | undefined
   const refresh = (): Promise<void> => {

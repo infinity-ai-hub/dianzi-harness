@@ -1,6 +1,7 @@
 import type { ProductEvent } from '@deepseek-ai/dsh-client-product-analytics/types'
 /** Native welcome operations using the shared Web authentication and RPC APIs. */
 
+import { dianziModels } from './dianzi-models.ts'
 import { randomUUID } from 'node:crypto'
 import { desktopAccountBackend, type DesktopAccountBackend } from './account-backend.ts'
 
@@ -18,6 +19,7 @@ export interface WelcomeState {
 export interface DesktopWelcomeBackend {
   /** @returns the current Host policy; every read observes live configuration. */
   analyticsEnabled(): Promise<boolean>
+  readonly models: ReturnType<typeof dianziModels>
   readonly account: DesktopAccountBackend
   /** @param event - desktop-owned fields. @returns after local Host intake. */
   report(event: ProductEvent): Promise<void>
@@ -130,6 +132,7 @@ export function connectDesktopWelcome(
     }
   }
   return {
+    models: dianziModels(invoke),
     account,
     read,
     async analyticsEnabled() {
