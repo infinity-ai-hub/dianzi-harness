@@ -23,6 +23,7 @@ export const inject = ['slots', 'locale', 'configForms']
  * @param ctx - browser plugin context.
  */
 export function apply(ctx: Context): void {
+  if ('dianziAccount' in globalThis) return
   const locale = 'settings.sessionLog'
   const namespace = 'session-log-deepseek'
   ctx.effect(() => ctx.locale.register(locale, { en, zh, ja, es, fr, de, ru, pt }))

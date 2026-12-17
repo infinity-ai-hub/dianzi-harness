@@ -76,3 +76,17 @@ it('uses scoped desktop commands for balance, recent usage and checkout without 
   expect(dianziAccount.mock.calls.map(([action]) => action)).toEqual(['overview', 'unit', 'usage', 'amount', 'pay'])
   expect(fetch).not.toHaveBeenCalled()
 })
+
+it.each(['USD', 'TOKENS'])('formats the balance using the %s gateway policy', async (quota_display_type) => {
+  const dianziAccount = vi.fn()
+    .mockResolvedValueOnce({ id: 7, username: 'fixture', quota: 1200000 })
+    .mockResolvedValueOnce({ quota_per_unit: 500000, quota_display_type })
+    .mockResolvedValueOnce([{ trade_no: 'test', money: 10, currency: 'USD', status: 'pending', create_time: 1700000000 }])
+  vi.stubGlobal('window', { dianziAccount })
+  const signal = new AbortController().signal
+  const member = await restore(signal)
+  if (typeof member === 'string') throw new Error(member)
+  expect(member.dollars).toBe(quota_display_type === 'USD' ? '$2.40' : undefined)
+  expect(member.quota).toBe(1200000)
+  expect(await member.orders(signal)).toMatchObject([{ id: 'test', price: 'USD 10.00', status: 'pending' }])
+})

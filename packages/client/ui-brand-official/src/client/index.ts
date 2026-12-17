@@ -5,6 +5,7 @@ import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { Account, BrandMark, BrandName, HomeFrame, HomeHeading } from './Brand.tsx'
+import { AccountSettings, desktopAccount } from './AccountSettings.tsx'
 import { dictionaries } from './locales.ts'
 
 /** Client services used by the brand contributions. */
@@ -18,7 +19,15 @@ export function apply(ctx: Context): void {
   ctx.effect(() => ctx.locale.register('dianzi', dictionaries), 'Dianzi dictionaries')
   ctx.slots.inject('sidebar.brand.mark', () => ctx.slots.register({ name: 'sidebar.brand.mark' }, BrandMark))
   ctx.slots.inject('sidebar.brand.name', () => ctx.slots.register({ name: 'sidebar.brand.name', locale: 'dianzi' }, BrandName))
-  ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register({
+  if (window.dianziAccount) {
+    const store = desktopAccount(window.dianziAccount)
+    const t = ctx.locale.bind('dianzi')
+    ctx.effect(store.start, 'Dianzi desktop session')
+    ctx.slots.inject('settings.section', () => ctx.slots.register({
+      name: 'settings.section', id: 'account', order: -10, label: () => t('account'),
+      locale: 'dianzi', inject: () => ({ store }),
+    }, AccountSettings))
+  } else ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register({
     name: 'sidebar.footer.action', id: 'dianzi-account', locale: 'dianzi',
   }, Account))
   ctx.slots.inject('conversation.hero.brand.mark', () => ctx.slots.register({ name: 'conversation.hero.brand.mark' }, BrandMark))

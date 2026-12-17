@@ -1,8 +1,8 @@
 /** Dianzi New API sessions. The desktop renderer receives only account data. */
 export const platform = 'https://platform.dianzikaigong.com'
 
-type Command = 'login' | 'register' | 'overview' | 'unit' | 'usage' | 'plans' | 'amount' | 'pay' | 'logout'
-type Gateway = (command: Command, amount?: number) => Promise<unknown>
+type Command = 'login' | 'register' | 'overview' | 'unit' | 'orders' | 'usage' | 'plans' | 'amount' | 'pay' | 'logout'
+type Gateway = (command: Command | 'models', amount?: number) => Promise<unknown>
 
 declare global {
   interface Window {
@@ -13,9 +13,13 @@ declare global {
 
 /** Verified summary and operations bound to the same account. */
 export interface Member {
+  readonly id: number
   readonly name: string
   readonly email: string
   readonly balance: string
+  readonly quota: number
+  readonly dollars: string | undefined
+  orders(cancel: AbortSignal): Promise<{ id: string; price: string; date: string; status: string }[] | undefined>
   usage(cancel: AbortSignal): Promise<{ model: string; date: string; cost: string }[] | undefined>
   logout(cancel: AbortSignal): Promise<boolean>
   plans(cancel: AbortSignal): Promise<{ amounts: number[]; min: number } | undefined>
@@ -47,6 +51,7 @@ async function browserSession(signal: AbortSignal) {
     switch (action) {
       case 'unit': return fields(await request('status', {}, cancel)).quota_per_unit
       case 'overview': return request('user/self', { headers }, cancel)
+      case 'orders': return fields(await request('user/topup/self?page=1&page_size=5', { headers }, cancel)).items
       case 'usage': return fields(await request('log/self?page=1&page_size=10&type=2', { headers }, cancel)).items
       case 'logout': return request('user/auth/logout', {
         method: 'POST', headers: { ...headers, 'X-Auth-Session': sid },
@@ -80,17 +85,35 @@ export async function restore(signal: AbortSignal): Promise<Member | 'anonymous'
   const overview = await call('overview', signal)
   if (overview === null) return 'anonymous'
   const user = fields(overview)
-  const unit = await call('unit', signal)
-  if (!Number.isSafeInteger(user.id) || typeof user.username !== 'string' || !user.username
+  const policy = await call('unit', signal)
+  const unit = typeof policy === 'number' ? policy : fields(policy).quota_per_unit
+  if (typeof user.id !== 'number' || !Number.isSafeInteger(user.id) || typeof user.username !== 'string' || !user.username
     || typeof user.quota !== 'number' || !Number.isSafeInteger(user.quota)
     || typeof unit !== 'number' || unit <= 0 || !Number.isFinite(unit)) return 'unavailable'
   const credits = (quota: number, precision = 2) => (quota / unit).toLocaleString('zh-CN', {
     minimumFractionDigits: 2, maximumFractionDigits: precision,
   }).replace(/\.00$/, '')
   return {
+    id: user.id,
     name: typeof user.display_name === 'string' && user.display_name ? user.display_name : user.username,
     email: typeof user.email === 'string' ? user.email : '',
     balance: credits(user.quota),
+    quota: user.quota,
+    dollars: fields(policy).quota_display_type === 'USD'
+      ? (user.quota / unit).toLocaleString('en-US', { style: 'currency', currency: 'USD' }) : undefined,
+    async orders(cancel) {
+      const items = await call('orders', cancel)
+      if (!Array.isArray(items)) return
+      const rows = []
+      for (const item of items.slice(0, 5)) {
+        const { trade_no, money, currency, status, create_time } = fields(item)
+        if (typeof trade_no !== 'string' || typeof money !== 'number' || !Number.isFinite(money)
+          || typeof status !== 'string' || typeof create_time !== 'number') return
+        const price = [typeof currency === 'string' ? currency : '', money.toFixed(2)].join(' ').trim()
+        rows.push({ id: trade_no, price, date: new Date(create_time * 1000).toLocaleString(), status })
+      }
+      return rows
+    },
     async usage(cancel) {
       const items = await call('usage', cancel)
       if (!Array.isArray(items)) return

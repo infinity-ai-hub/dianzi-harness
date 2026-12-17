@@ -110,7 +110,7 @@ function SettingsPanel({ rows, renderSlot, renderFactorySlot, activeId, onSelect
           </button>
         </div>
         <div className={css.options}>
-          {active !== undefined && renderFactorySlot('settings.section.view', { id: active, close: onClose })}
+          {active !== undefined && renderFactorySlot('settings.section.view', { id: active, close: onClose, selectSection: onSelect })}
         </div>
       </div>
     </div>

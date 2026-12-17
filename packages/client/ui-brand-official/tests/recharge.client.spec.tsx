@@ -10,7 +10,8 @@ afterEach(cleanup)
 function setup() {
   const checkout = vi.fn<Member['checkout']>().mockResolvedValueOnce('4.90')
   const member: Member = {
-    name: 'Example', email: '', balance: '0.02', checkout,
+    quota: 10000, dollars: undefined, orders: async () => [],
+    id: 1, name: 'Example', email: '', balance: '0.02', checkout,
     usage: async () => [],
     logout: async () => false,
     plans: async () => ({ min: 5, amounts: [5, 10] }),

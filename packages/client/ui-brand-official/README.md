@@ -25,7 +25,7 @@ Dianzi sidebar branding, account menu and new conversation home.
 <a id="use-this-package"></a>
 ## Use this package
 
-Web and Desktop load this package by default. Hover over or activate the balance to sign in, register, top up or view the ten latest charges. Desktop opens a separate Dianzi Gateway window for sign-in, registration and human verification.
+Web and Desktop load this package by default. Desktop opens Account and balance first in Settings. Sign in or register in the system browser, refresh the balance, view up to five recent orders and ten charges, top up credits or retry model sync. Model access shows the number of synced models after the list is saved locally. Web keeps the sidebar balance menu.
 
 Choose a preset or enter a whole credit amount, request a USD quote and confirm the order. Follow the payment link to pay. Check your wallet before placing another order if the outcome is unknown.
 
@@ -37,7 +37,7 @@ Choose a preset or enter a whole credit amount, request a USD quote and confirm 
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-The [browser plugin](src/client/index.ts) registers sidebar and home slots. The [account client](src/client/platform.ts) uses the New API user, log and Airwallex endpoints. Desktop isolates the gateway session in a dedicated partition. The main process sends only account and payment data to the workspace.
+The [browser plugin](src/client/index.ts) registers sidebar and home slots. The [account client](src/client/platform.ts) uses the New API user, log and Airwallex endpoints. Desktop keeps gateway tokens in the main process and sends the model key directly to the local Host credential store.
 
 </details>
 
@@ -67,7 +67,7 @@ None; this package neither assembles nor sends a provider request.
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- Local Web previews open the gateway externally and cannot sync a cross-site balance. Gateway accounts and Harness model credentials are independent.
+- Local Web previews open the gateway externally and cannot sync a cross-site balance.
 
 <a id="dev-note"></a>
 ### Dev Note

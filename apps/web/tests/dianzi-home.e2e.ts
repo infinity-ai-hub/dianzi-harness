@@ -64,17 +64,21 @@ describe('Dianzi home in the default web profile', () => {
   })
 
   it('resumes the wallet after desktop sign-in and requests payment only after confirmation', async () => {
-    await page.evaluate(() => {
+    await page.addInitScript(() => {
       let active = false
+      let attempts = 0
       Object.assign(window, {
         dianziAccount: async (action: string, amount?: number) => {
           if (action === 'login') return (active = true)
           if (!active) return null
-          if (action === 'overview') return { id: 1, username: 'fixture', quota: 125000 }
-          if (action === 'unit') return 500000
+          if (action === 'overview') return { id: 1, username: '示例用户', quota: 125000 }
+          if (action === 'models') return ++attempts === 1 ? false : 91
+          if (action === 'unit') return { quota_per_unit: 500000, quota_display_type: 'USD' }
+          if (action === 'orders') return [{ trade_no: 'demo-01', currency: 'USD', money: 10, status: 'success', create_time: 1700000000 }]
+          if (action === 'logout') { active = false; return true }
           if (action === 'plans') return {
             payment_compliance_confirmed: true, enable_airwallex_topup: true,
-            amount_options: [5, 10, 20], airwallex_min_topup: 5,
+            amount_options: [5, 10, 20, 50], airwallex_min_topup: 5,
           }
           if (action === 'amount' && amount === 10) return '9.90'
           if (action === 'pay' && amount === 10) return { pay_link: 'https://checkout.example/fixture' }
@@ -82,21 +86,54 @@ describe('Dianzi home in the default web profile', () => {
         },
       })
     })
-    await page.getByRole('button', { name: /算力余额/ }).hover()
-    await page.getByRole('menuitem', { name: '算力充值' }).click()
-    const dialog = page.getByRole('dialog', { name: '算力充值' })
+    await page.reload()
+    await page.locator('[data-dianzi-home]').waitFor()
+    expect(await page.getByRole('button', { name: /算力余额/ }).count()).toBe(0)
+    await page.getByRole('button', { name: '设置', exact: true }).click({ timeout: 5000 })
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole('heading', { name: '账号与余额' }).waitFor({ timeout: 5000 })
     await dialog.getByRole('button', { name: '登录' }).click()
-    await dialog.getByText('算力余额 · 0.25').waitFor()
-    await dialog.getByRole('button', { name: '10', exact: true }).click()
+    await dialog.getByText('$0.25').waitFor({ timeout: 5000 })
+    const success = dialog.getByRole('status').filter({ hasText: '已成功同步 91 个模型' })
+    await dialog.getByRole('button', { name: '模型未同步，点击重试' }).waitFor()
+    expect(await success.count()).toBe(0)
+    await dialog.getByRole('button', { name: '模型未同步，点击重试' }).click()
+    await success.waitFor({ timeout: 5000 })
+    await dialog.getByRole('button', { name: '同步模型', exact: true }).waitFor()
+    await dialog.getByRole('button', { name: '刷新余额' }).click()
+    await dialog.getByRole('button', { name: '最近五笔订单' }).click()
+    await dialog.getByText('demo-01').waitFor()
+    await dialog.getByRole('button', { name: '最近五笔订单' }).click()
+    await page.mouse.move(0, 0)
+    await page.screenshot({ path: captureDir + '/account.png', animations: 'disabled' })
+    const settings = scaffold.ctx.get('settings')!
+    try {
+      await settings.update('ui-theme', { preference: 'dark' })
+      await expect.poll(() => page.locator('body').getAttribute('data-ds-dark-theme')).toBe('')
+      await page.setViewportSize({ width: 640, height: 800 })
+      await success.scrollIntoViewIfNeeded()
+      await page.screenshot({ path: captureDir + '/sync-dark.png', animations: 'disabled' })
+      expect(await success.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true)
+    } finally {
+      await page.setViewportSize({ width: 1440, height: 960 })
+      await settings.update('ui-theme', { preference: 'light' })
+    }
+    await dialog.getByRole('button', { name: '$10', exact: true }).click()
     await dialog.getByRole('button', { name: '获取报价' }).click()
     await dialog.getByText('USD 9.90').waitFor()
     expect(await dialog.getByText('前往支付').count()).toBe(0)
     await page.screenshot({ path: captureDir + '/wallet.png', animations: 'disabled' })
     await dialog.getByRole('button', { name: '确认下单' }).click()
     expect(await dialog.getByRole('link', { name: '前往支付' }).getAttribute('href')).toBe('https://checkout.example/fixture')
-    await dialog.getByRole('button', { name: '关闭' }).click()
-    await page.reload()
-    await page.locator('[data-dianzi-home]').waitFor()
+    await dialog.getByRole('button', { name: '使用自己的 API' }).click()
+    await dialog.getByRole('button', { name: '添加模型提供商' }).waitFor({ timeout: 5000 })
+    expect(await dialog.innerText()).not.toMatch(/deepseek/i)
+    await dialog.getByRole('button', { name: '账号与余额' }).click()
+    await success.waitFor({ timeout: 5000 })
+    await dialog.getByRole('button', { name: '退出并断开模型' }).click()
+    expect(await success.count()).toBe(0)
+    await dialog.getByRole('button', { name: '登录' }).waitFor()
+    await page.keyboard.press('Escape')
   })
 
   it('paints the decoration between the Conversation background and the home content', async () => {

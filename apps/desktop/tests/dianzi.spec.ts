@@ -44,7 +44,8 @@ it.each(['login', 'register'])('opens system browser for %s, verifies PKCE excha
     show: vi.fn(),
     focus: vi.fn(),
   })
-  installDianzi(() => owner as never)
+  const models = { sync: vi.fn(async () => 2), clear: vi.fn(async () => true) }
+  installDianzi(() => owner as never, () => models)
   const invoke = state.handle.mock.calls[0]![1] as (event: object, command: string, amount?: number) => Promise<unknown>
 
   let openedUrl = ''
@@ -62,6 +63,11 @@ it.each(['login', 'register'])('opens system browser for %s, verifies PKCE excha
 
   const fetchMock = vi.fn().mockImplementation(async (input: string | URL, init?: RequestInit) => {
     const url = String(input)
+    if (url.endsWith('/api/user/topup/self?page=1&page_size=5')) {
+      return Response.json({ success: true, data: { items: Array.from({ length: 6 }, (_, index) => ({
+        trade_no: String(index), money: 10, currency: 'USD', status: 'success', create_time: 1700000000, user_id: 1,
+      })) } })
+    }
     if (url === 'https://platform.dianzikaigong.com/api/user/auth/desktop/exchange') {
       const parsedBody = JSON.parse(String(init?.body)) as { code: string; code_verifier: string; redirect_uri: string }
       const authUrl = new URL(openedUrl)
@@ -87,7 +93,10 @@ it.each(['login', 'register'])('opens system browser for %s, verifies PKCE excha
   vi.stubGlobal('fetch', fetchMock)
 
   expect(await invoke({}, 'overview')).toBeNull()
+  expect(await invoke({}, 'models')).toBeNull()
   expect(await invoke({}, action)).toBe(true)
+  expect(await invoke({}, 'models')).toBe(2)
+  expect(models.sync).toHaveBeenCalledWith('https://platform.dianzikaigong.com', 'fixture-access', expect.any(Function), expect.any(Function))
   expect(new URL(openedUrl).origin).toBe('https://platform.dianzikaigong.com')
   expect(new URL(openedUrl).pathname).toBe('/desktop-auth')
 
@@ -99,11 +108,17 @@ it.each(['login', 'register'])('opens system browser for %s, verifies PKCE excha
   expect(fetchMock).toHaveBeenCalledWith('https://platform.dianzikaigong.com/api/user/self',
     expect.objectContaining({ headers: { Authorization: 'Bearer fixture-access' }, redirect: 'error' }))
 
+  expect(await invoke({}, 'orders')).toEqual(Array.from({ length: 5 }, (_, index) => ({
+    trade_no: String(index), money: 10, currency: 'USD', status: 'success', create_time: 1700000000,
+  })))
   await invoke({}, 'pay', 5)
   expect(fetchMock).toHaveBeenLastCalledWith('https://platform.dianzikaigong.com/api/user/airwallex/pay',
     expect.objectContaining({ body: '{"amount":5,"payment_method":"airwallex"}' }))
 
   expect(await invoke({}, 'logout')).toBe(true)
+  expect(models.clear).toHaveBeenCalledOnce()
+  expect(await invoke({}, 'models')).toBeNull()
+  expect(models.sync).toHaveBeenCalledOnce()
   expect(await invoke({}, 'overview')).toBeNull()
 })
 

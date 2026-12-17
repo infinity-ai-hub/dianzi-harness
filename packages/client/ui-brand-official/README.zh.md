@@ -25,7 +25,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-Web 和 Desktop 默认加载本包。悬停或点击侧栏算力余额可登录、注册、充值和查看最近十条消费记录。桌面端在独立的点子网关窗口完成登录、注册和人机验证。
+Web 和 Desktop 默认加载本包。桌面端打开设置时默认显示「账号与余额」。可通过系统浏览器登录或注册，刷新余额、充值、查看最近五笔订单和十条消费记录，或重试模型同步。模型列表保存成功后，「模型接入」会显示已同步的模型数量。Web 保留侧栏余额菜单。
 
 选择充值档位或输入自定义整数，获取美元报价并确认下单。点击「前往支付」后在支付服务商页面完成付款。订单状态未知时，先核对钱包记录。
 
@@ -37,7 +37,7 @@ Web 和 Desktop 默认加载本包。悬停或点击侧栏算力余额可登录�
 <details>
 <summary>实现细节——点击展开</summary>
 
-[浏览器插件](src/client/index.ts)注册侧栏和首页插槽。[账户请求](src/client/platform.ts)使用 New API 的用户、日志和 Airwallex 接口。桌面端在隔离分区中保存网关会话，主进程只向工作台提供账户及交易数据。
+[浏览器插件](src/client/index.ts)注册侧栏和首页插槽。[账户请求](src/client/platform.ts)使用 New API 的用户、日志和 Airwallex 接口。桌面端主进程管理网关令牌，将模型密钥直接写入本地 Host 凭据库。
 
 </details>
 
@@ -67,7 +67,7 @@ Web 和 Desktop 默认加载本包。悬停或点击侧栏算力余额可登录�
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- 本地 Web 预览通过浏览器打开网关，无法同步跨站余额。点子网关账户和 Harness 模型凭据相互独立。
+- 本地 Web 预览通过浏览器打开网关，无法同步跨站余额。
 
 <a id="dev-note"></a>
 ### 开发备注

@@ -1,5 +1,6 @@
 /** Desktop account commands using system-browser PKCE sign-in and a loopback callback. */
-import { app, ipcMain, safeStorage, shell, type BrowserWindow, type IpcMainInvokeEvent } from 'electron'
+import type { dianziModels } from './dianzi-models.ts'
+import { app, dialog, ipcMain, safeStorage, shell, type BrowserWindow, type IpcMainInvokeEvent } from 'electron'
 import { createHash, randomBytes } from 'node:crypto'
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
@@ -110,10 +111,15 @@ function callbackHtml(title: string, message: string): string {
 
 /**
  * Install the fixed account operations for the main application.
+ * @param backend - Current private Host model operations.
  * @param authorize - Validate the current product frame.
  */
-export function installDianzi(authorize: (event: IpcMainInvokeEvent) => BrowserWindow) {
+export function installDianzi(
+  authorize: (event: IpcMainInvokeEvent) => BrowserWindow,
+  backend?: () => ReturnType<typeof dianziModels> | undefined,
+) {
   let session: Session | undefined
+  let signingOut = false
   let restoring: Promise<boolean> | undefined
   let cancelPendingAuth: (() => void) | undefined
 
@@ -129,6 +135,8 @@ export function installDianzi(authorize: (event: IpcMainInvokeEvent) => BrowserW
         body: JSON.stringify({ refresh_token: stored.refreshToken, sid: stored.sid }),
       })
       if (response.status === 401 || response.status === 403) {
+        session = undefined
+        await backend?.()?.clear()
         clearStoredSession()
         return false
       }
@@ -225,6 +233,12 @@ export function installDianzi(authorize: (event: IpcMainInvokeEvent) => BrowserW
               finish(false)
               return
             }
+            const previousSid = session?.sid ?? loadStoredSession()?.sid
+            if (backend && previousSid && previousSid !== nextSession.sid && !await backend()?.clear()) {
+              respondHtml(409, '切换失败', '请先退出当前账号后重试。')
+              finish(false)
+              return
+            }
             session = nextSession
             saveStoredSession({ refreshToken: nextSession.refreshToken, sid: nextSession.sid })
             respondHtml(200, '登录成功', '已完成点子开工桌面端授权，您可以关闭此页面并返回应用。')
@@ -263,12 +277,15 @@ export function installDianzi(authorize: (event: IpcMainInvokeEvent) => BrowserW
 
   ipcMain.handle('dianzi:account', async (event, action: unknown, amount: unknown) => {
     const owner = authorize(event)
+    if (signingOut) return
     if (action === 'login' || action === 'register') return authenticate(owner, action)
     if (action === 'unit') {
       const response = await fetch(platform + '/api/status', { redirect: 'error', signal: AbortSignal.timeout(15000) })
-      return response.ok ? (await response.json())?.data?.quota_per_unit : undefined
+      if (!response.ok) return
+      const data = (await response.json())?.data
+      return { quota_per_unit: data?.quota_per_unit, quota_display_type: data?.quota_display_type }
     }
-    if (action === 'overview' && (!session || session.owner !== owner || session.expires * 1000 <= Date.now() + 30000)) {
+    if ((action === 'overview' || action === 'models') && (!session || session.owner !== owner || session.expires * 1000 <= Date.now() + 30000)) {
       if (owner.isDestroyed()) return
       restoring ??= restoreFromRefresh(owner).finally(() => { restoring = undefined })
       if (!await restoring) return null
@@ -279,17 +296,48 @@ export function installDianzi(authorize: (event: IpcMainInvokeEvent) => BrowserW
     const init: RequestInit = { redirect: 'error', signal: AbortSignal.timeout(20000), headers }
     let url: string
     switch (action) {
+      case 'models': {
+        const active = () => !signingOut && session === current && !owner.isDestroyed()
+        return backend?.()?.sync(platform, current.token, async (operation) => {
+          if (!active()) return false
+          const choice = await dialog.showMessageBox(owner, operation === 'repair' ? {
+            message: '切换到自动分组？',
+            detail: '专用令牌 dianzi-harness 的默认分组没有可用模型。自动分组将允许该令牌调用账号可用的更多模型，模型调用按实际用量计费。',
+            buttons: ['切换并同步', '取消'], cancelId: 1, defaultId: 0,
+          } : {
+            message: '启用点子开工模型？',
+            detail: '将在账号中创建自动分组的专用令牌 dianzi-harness，并保存到本机凭据库。令牌长期有效，不单独限制额度，调用模型会消耗账号算力。可在平台令牌管理中撤销。',
+            buttons: ['启用模型', '暂不启用'], cancelId: 1, defaultId: 0,
+          })
+          return active() && choice.response === 0
+        }, active)
+      }
       case 'overview':
         url = platform + '/api/user/self'
+        break
+      case 'orders':
+        url = platform + '/api/user/topup/self?page=1&page_size=5'
         break
       case 'usage':
         url = platform + '/api/log/self?page=1&page_size=10&type=2'
         break
       case 'logout':
-        url = platform + '/api/user/sessions/' + encodeURIComponent(current.sid)
-        init.method = 'DELETE'
-        headers['X-Auth-Session'] = current.sid
-        break
+        signingOut = true
+        try {
+          if (backend && !await backend()?.clear()) return
+          if (session !== current) return
+          const response = await fetch(platform + '/api/user/sessions/' + encodeURIComponent(current.sid), {
+            method: 'DELETE', redirect: 'error', signal: AbortSignal.timeout(20000),
+            headers: { ...headers, 'X-Auth-Session': current.sid },
+          })
+          if (response.status !== 401 && (!response.ok || (await response.json())?.success !== true)) return
+          if (session !== current) return
+          session = undefined
+          clearStoredSession()
+          return true
+        } finally {
+          signingOut = false
+        }
       case 'plans':
         url = platform + '/api/user/topup/info'
         break
@@ -307,25 +355,19 @@ export function installDianzi(authorize: (event: IpcMainInvokeEvent) => BrowserW
     if (session !== current) return
     if (res.status === 401) {
       session = undefined
-      if (action === 'logout') {
-        clearStoredSession()
-        return true
-      }
+      await backend?.()?.clear()
       return null
     }
     if (!res.ok) return
     const body = await res.json()
     if (body?.success !== true || session !== current) return
-    if (action === 'logout') {
-      session = undefined
-      clearStoredSession()
-      return true
-    }
     const data = body.data
     if (action === 'overview') {
       const { id, display_name, username, email, quota } = data
       return { id, display_name, username, email, quota }
     }
+    if (action === 'orders') return data.items.slice(0, 5).map(({ trade_no, money, currency, status, create_time }: Record<string, unknown>) =>
+      ({ trade_no, money, currency, status, create_time }))
     if (action === 'usage') return data.items.map(({ model_name, quota, created_at }: Record<string, unknown>) =>
       ({ model_name, quota, created_at }))
     return data

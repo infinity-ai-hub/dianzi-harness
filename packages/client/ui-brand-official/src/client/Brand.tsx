@@ -183,7 +183,11 @@ export function Account({ wide, t }: SidebarFooterActionOwnerProps & Copy) {
   )
 }
 
-function Usage({ member, t }: { member: Member } & Pick<Copy, 't'>) {
+/**
+ * @param props - Current account and locale.
+ * @returns Recent charges in the account view.
+ */
+export function Usage({ member, t }: { member: Member } & Pick<Copy, 't'>) {
   const [rows, setRows] = useState<Awaited<ReturnType<Member['usage']>> | null>(null)
   useEffect(() => {
     const load = new AbortController()

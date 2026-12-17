@@ -18,6 +18,18 @@ async function mockPlatform() {
   let init: Record<string, string> = {}
   let failExchange = false
   const server = createServer((req, res) => {
+    if (req.url === '/api/token/search?keyword=dianzi-harness') {
+      res.end(JSON.stringify({ success: true, data: { items: [{ name: 'dianzi-harness', id: 7, status: 1 }] } }))
+      return
+    }
+    if (req.url === '/api/token/7/key' && req.method === 'POST') {
+      res.end(JSON.stringify({ success: true, data: { key: 'fixture' } }))
+      return
+    }
+    if (req.url === '/v1/models' && req.headers.authorization === 'Bearer sk-fixture') {
+      res.end(JSON.stringify({ data: [{ id: 'example-chat' }, { id: 'example-response', supported_endpoint_types: ['openai-response'] }] }))
+      return
+    }
     // The real Host composition identifies every Platform request with the five client headers.
     const expected = {
       'x-client-bundle-id': '', 'x-client-platform': process.platform === 'win32' ? 'desktop-win' : 'desktop-mac',
@@ -100,6 +112,12 @@ describe.skipIf(!existsSync(builtHost))('built Desktop welcome flow', () => {
         .update(readFileSync(join(home, '.credentials.yaml'))).digest('hex')
       await restart()
       expect(await status()).toMatchObject({ hasApiKey: false, localePreference: null })
+      expect(await backend!.models.sync(platform.origin, 'fixture-session', async () => false, () => true)).toBe(2)
+      await expect.poll(async () => (await status()).hasApiKey).toBe(true)
+      await restart()
+      expect((await status()).hasApiKey).toBe(true)
+      expect(await backend!.models.clear()).toBe(true)
+      await expect.poll(async () => (await status()).hasApiKey).toBe(false)
       const before = fingerprint()
       await host!.stop()
       writeFileSync(join(paths.profile, 'cordis.patch.yml'),
