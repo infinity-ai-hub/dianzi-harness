@@ -49,6 +49,7 @@ export function connectDesktopWelcome(
   hostUrl: string,
   cookie: string,
   send: (input: string, init?: RequestInit) => Promise<Response> = fetch,
+  setDefaultModel?: (selection: { readonly provider: string; readonly model: string }) => Promise<boolean>,
 ): DesktopWelcomeBackend {
   const origin = new URL(hostUrl).origin
   const invoke = async (
@@ -123,8 +124,14 @@ export function connectDesktopWelcome(
       Object.assign(states, batch)
     }
     if (ref !== undefined && !record(states[ref])) throw new Error('desktop welcome: missing credential metadata')
+    let loggedIn = false
+    try {
+      loggedIn = (await account.state()).status === 'credential-stored'
+    } catch (_accountDisabled) {
+      // DeepSeek account is disabled in Dianzi Desktop.
+    }
     return {
-      loggedIn: (await account.state()).status === 'credential-stored',
+      loggedIn,
       hasApiKey: Object.values(states).some(value => record(value) && value.configured === true),
       writable: ref !== undefined && record(states[ref]) && states[ref].writable === true,
       localePreference: localePreference(namespaces),
@@ -132,7 +139,7 @@ export function connectDesktopWelcome(
     }
   }
   return {
-    models: dianziModels(invoke),
+    models: dianziModels(invoke, setDefaultModel),
     account,
     read,
     async analyticsEnabled() {

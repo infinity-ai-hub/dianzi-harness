@@ -21,6 +21,5 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
  * @returns disposer joining UI and Remote withdrawal.
  */
 export async function apply(ctx: Context): Promise<() => Promise<void>> {
-  if ('dianziAccount' in globalThis) return async () => undefined
   return await mountImport(ctx, remote)
 }

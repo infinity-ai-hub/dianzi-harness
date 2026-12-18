@@ -1,5 +1,21 @@
 # AGENTS.md
 
+## 点子开工（Dianzi）二次开发说明
+
+**项目定位与上游关系。** 本仓库拉取自开源项目 `deepseek-ai/deepseek-harness`，用于「点子开工（Dianzi）」的二次开发。后续会持续同步上游更新，允许按需直接修改上游源码；改动应尽量保持职责清晰、范围克制，便于后续合并上游变更。
+
+**关联后端项目（`dianzi-gateway`）。** 本项目依托 API 中转站与账号平台 `dianzi-gateway`（基于 `new-api` 二次开发并部署，线上地址 `https://platform.dianzikaigong.com`，本地代码路径 `/Users/qi/work/dianzi-gateway`）。AI Agent 在开发涉及平台能力的功能时，允许跨仓库读取并协同修改 `/Users/qi/work/dianzi-gateway`，但必须保证对 `dianzi-gateway` 现有 Web 登录、注册及业务接口**纯增量、向后兼容**；`dianzi-gateway` 的改动需提交 PR 到其 `beta` 分支并发布上线后，桌面端连接线上环境才能生效。
+
+**二次开发范围（已接入与规划）。**
+- **已接入**：点子开工品牌资源与桌面端打包配置（[apps/desktop/scripts/dianzi-mac.mjs](apps/desktop/scripts/dianzi-mac.mjs)、[packages/client/ui-brand-official/README.md](packages/client/ui-brand-official/README.md)）；桌面端主进程通过系统浏览器 PKCE + `127.0.0.1` 本地回环回调完成登录/注册，使用 Electron `safeStorage` 加密持久化 `refresh_token` 并通过 `/api/user/auth/desktop/*` 换取与轮换会话（[apps/desktop/src/dianzi.ts](apps/desktop/src/dianzi.ts)）；渲染层通过固定 IPC 桥接查询账号概览、余额、消费明细与 Airwallex 充值（[packages/client/ui-brand-official/src/client/platform.ts](packages/client/ui-brand-official/src/client/platform.ts)）。
+- **后续重点**：通过 `dianzi-gateway` 接入模型与统一凭据管理；扩展用户与计费体系（余额、用量、充值、套餐/订阅、会话管理等）；推进桌面端分发（macOS / Windows 安装包构建、签名公证与更新）。
+
+**开发与打包常用路径。** 桌面端源码启动使用 `pnpm run dev:desktop`（已有构建产物时可用 `pnpm run start:desktop`）；macOS 本地预览包构建步骤见 [apps/desktop/README.zh.md](apps/desktop/README.zh.md#package)（先准备运行时，再使用 `apps/desktop/scripts/dianzi-mac.mjs` 产出 `点子开工.app` 或 `.dmg`）。
+
+**与上游规范的适用边界。** 下文保留上游 DeepSeek Harness 的架构、编码、类型安全与测试规范，日常编码继续遵循其工程质量要求；但本仓库以内部快速迭代为主，不强求上游社区专属流程（如社区 PR 描述模板 `dsh-pr-description`、对外升级指南 `dsh-create-upgrade-guide`、双语文档翻译同步或强制录制演示 GIF）。
+
+---
+
 DeepSeek Harness is an all-plugin Cordis agent harness. Read [docs/architecture.md](docs/architecture.md) before changing `packages/`; follow [docs/AGENTS.md](docs/AGENTS.md) for documentation.
 
 ## Coding standards

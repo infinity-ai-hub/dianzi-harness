@@ -1,4 +1,69 @@
 - insert:
     - id: remote-config
       name: '@deepseek-ai/dsh-remote-config'
-      disabled: false
+      disabled: true
+
+# Disable DeepSeek account, official model routes, BYOK model settings, and telemetry on Desktop.
+- id: deepseek-account
+  disabled: true
+
+- id: llm-deepseek
+  disabled: true
+
+- id: llm-deepseek-account
+  disabled: true
+
+- id: deepseek-llm-api-extensions
+  disabled: true
+
+- id: plugin-package-inventory-deepseek
+  disabled: true
+
+- id: session-log-deepseek
+  disabled: true
+
+- id: session-telemetry-otel
+  disabled: true
+
+- id: desktop-product-telemetry
+  disabled: true
+
+- id: product-analytics
+  disabled: true
+
+- id: ui-settings-account
+  disabled: true
+
+- id: ui-account-notifications
+  disabled: true
+
+- id: ui-settings-models
+  disabled: true
+
+- id: ui-settings-session-log
+  disabled: true
+
+- id: ui-settings-web-search
+  disabled: true
+
+- id: deepseek-chat-import
+  disabled: true
+
+- id: web-search-deepseek
+  disabled: true
+
+# Route built-in web_search through Dianzi Gateway (/v1/tools/search) using the synced token.
+- id: web
+  config:
+    searchProvider: deepseek-search-api
+    fetchProvider: http
+
+- id: web-deepseek-api
+  config:
+    count: 10
+    searchRequestsPerSecond: 5
+    sendOriginalQuestion: true
+    searchBilling: api-key
+    fetchBilling: api-key
+    searchBaseURL: https://platform.dianzikaigong.com/v1/tools
+    searchApiKeyEnv: DSH_DIANZI_HARNESS_API_KEY

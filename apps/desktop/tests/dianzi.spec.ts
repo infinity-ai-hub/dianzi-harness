@@ -46,7 +46,7 @@ it.each(['login', 'register'])('opens system browser for %s, verifies PKCE excha
   })
   const models = { sync: vi.fn(async () => 2), clear: vi.fn(async () => true) }
   installDianzi(() => owner as never, () => models)
-  const invoke = state.handle.mock.calls[0]![1] as (event: object, command: string, amount?: number) => Promise<unknown>
+  const invoke = state.handle.mock.calls[0]![1] as (event: object, command: string, amount?: number, method?: string) => Promise<unknown>
 
   let openedUrl = ''
   state.openExternal.mockImplementation(async (url: string) => {
@@ -96,11 +96,12 @@ it.each(['login', 'register'])('opens system browser for %s, verifies PKCE excha
   expect(await invoke({}, 'models')).toBeNull()
   expect(await invoke({}, action)).toBe(true)
   expect(await invoke({}, 'models')).toBe(2)
-  expect(models.sync).toHaveBeenCalledWith('https://platform.dianzikaigong.com', 'fixture-access', expect.any(Function), expect.any(Function))
+  expect(models.sync).toHaveBeenCalledWith('https://platform.dianzikaigong.com', 'fixture-access', expect.any(Function))
   expect(new URL(openedUrl).origin).toBe('https://platform.dianzikaigong.com')
   expect(new URL(openedUrl).pathname).toBe('/desktop-auth')
 
-  await invoke({}, 'pay', -1)
+  await invoke({}, 'pay', -1, 'airwallex')
+  await invoke({}, 'pay', 5, 'stripe')
   await invoke({}, 'https://unrelated.example')
   expect(fetchMock).toHaveBeenCalledTimes(1)
 
@@ -111,9 +112,12 @@ it.each(['login', 'register'])('opens system browser for %s, verifies PKCE excha
   expect(await invoke({}, 'orders')).toEqual(Array.from({ length: 5 }, (_, index) => ({
     trade_no: String(index), money: 10, currency: 'USD', status: 'success', create_time: 1700000000,
   })))
-  await invoke({}, 'pay', 5)
+  await invoke({}, 'pay', 5, 'airwallex')
   expect(fetchMock).toHaveBeenLastCalledWith('https://platform.dianzikaigong.com/api/user/airwallex/pay',
     expect.objectContaining({ body: '{"amount":5,"payment_method":"airwallex"}' }))
+  await invoke({}, 'pay', 5, 'waffo_pancake')
+  expect(fetchMock).toHaveBeenLastCalledWith('https://platform.dianzikaigong.com/api/user/waffo-pancake/pay',
+    expect.objectContaining({ body: '{"amount":5}' }))
 
   expect(await invoke({}, 'logout')).toBe(true)
   expect(models.clear).toHaveBeenCalledOnce()

@@ -117,10 +117,10 @@ function currentDesktopLocale(): ReturnType<typeof resolveDesktopLocale> {
 }
 
 function brandedLocale(locale: ReturnType<typeof resolveDesktopLocale>) {
-  if (app.getName() !== '点子开工') return locale
+  const productName = '点子开工'
   const messages = { ...locale.messages }
   for (const key of Object.keys(messages) as (keyof typeof messages)[]) {
-    messages[key] = messages[key].replaceAll('DeepSeek Harness', app.getName())
+    messages[key] = messages[key].replaceAll('DeepSeek Harness', productName)
   }
   return { ...locale, messages }
 }
@@ -612,11 +612,11 @@ async function main(): Promise<void> {
           .catch((error: unknown) => { console.error('desktop: legacy Host cookie cleanup failed', error) })
         if (ready.injections === undefined) throw new Error('Desktop Host did not provide boot injections')
         injections = ready.injections
-        welcomeBackend = connectDesktopWelcome(ready.url, cookie)
+        welcomeBackend = connectDesktopWelcome(ready.url, cookie, fetch, selection => host.setDefaultModel(selection))
         analyticsEnabled = await welcomeBackend.analyticsEnabled().catch(() => false)
         if (!reportedLaunch) { reportedLaunch = true; void track('desktop_app_launch', {}) }
         stopAccount?.()
-        if (app.getName() === '点子开工') return
+        if (process.env.DSH_DIANZI_LEGACY_WELCOME !== '1') return
         const accountBackend = welcomeBackend.account
         stopAccount = accountBackend.watch((state) => {
           if (quitting) return
@@ -677,6 +677,7 @@ async function main(): Promise<void> {
       updateTasks: (action: 'inspect' | 'lock' | 'unlock') => host.updateTasks(action),
       inspectQuit: () => host.inspectQuit(),
       resolveDragResource: (address: string, signal?: AbortSignal) => host.resolveDragResource(address, signal),
+      setDefaultModel: (selection: { readonly provider: string; readonly model: string }) => host.setDefaultModel(selection),
     }
   }, (state) => {
     if (state.phase === 'error') reportFatal(state.failure, 'host')
@@ -1687,7 +1688,8 @@ async function main(): Promise<void> {
     writeDesktopLocaleCache(app.getPath('userData'), locale.id)
     windowsLanguage = locale.id
     refreshApplicationMenu()
-    if (app.getName() !== '点子开工' && !enteredWorkspace && needsWelcome({ loggedIn: state.loggedIn, hasApiKey: state.hasApiKey })) {
+    // Dianzi Desktop opens the main workspace directly; sign-in lives inside the app.
+    if (process.env.DSH_DIANZI_LEGACY_WELCOME === '1' && !enteredWorkspace && needsWelcome({ loggedIn: state.loggedIn, hasApiKey: state.hasApiKey })) {
       // A later login must retain its own activation policy instead of replaying startup focus.
       raiseAfterUpdate = false
       await showWelcome()

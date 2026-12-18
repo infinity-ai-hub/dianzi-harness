@@ -25,9 +25,9 @@ Dianzi sidebar branding, account menu and new conversation home.
 <a id="use-this-package"></a>
 ## Use this package
 
-Web and Desktop load this package by default. Desktop opens Account and balance first in Settings. Sign in or register in the system browser, refresh the balance, view up to five recent orders and ten charges, top up credits or retry model sync. Model access shows the number of synced models after the list is saved locally. Web keeps the sidebar balance menu.
+Web and Desktop load this package by default. Desktop opens Account and balance first in Settings. Sign in or register in the system browser, view your email and balance, refresh or top up balance, or retry model sync. Model access shows the number of synced models after the list is saved locally. Web keeps the sidebar balance menu.
 
-Choose a preset or enter a whole credit amount, request a USD quote and confirm the order. Follow the payment link to pay. Check your wallet before placing another order if the outcome is unknown.
+Choose a preset or enter a whole amount to load the USD amount to pay. Each enabled payment channel is shown as an immediate-pay action that creates the order and opens the payment page in the browser. Check your wallet before placing another order if the outcome is unknown.
 
 -----
 
@@ -37,7 +37,7 @@ Choose a preset or enter a whole credit amount, request a USD quote and confirm 
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-The [browser plugin](src/client/index.ts) registers sidebar and home slots. The [account client](src/client/platform.ts) uses the New API user, log and Airwallex endpoints. Desktop keeps gateway tokens in the main process and sends the model key directly to the local Host credential store.
+The [browser plugin](src/client/index.ts) registers sidebar and home slots. The [account client](src/client/platform.ts) uses the New API user, log, top-up configuration and Airwallex or Waffo Pancake payment endpoints, and caches loaded top-up options for the account. Desktop keeps gateway tokens in the main process and sends the model key directly to the local Host credential store.
 
 </details>
 
