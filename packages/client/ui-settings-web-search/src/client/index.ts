@@ -47,7 +47,6 @@ export const inject = ['slots', 'locale', 'remote', 'remote.credentials', 'remot
  * @param ctx - the browser plugin context.
  */
 export function apply(ctx: ClientContext): void {
-  if ('dianziAccount' in globalThis) return
   const t = ctx.locale.bind(NS)
   ctx.effect(() => ctx.locale.register(NS, { zh, en, ja, es, fr, de, ru, pt }), 'ui-settings-web-search: dictionaries')
   const card = new WebSearchCardController({

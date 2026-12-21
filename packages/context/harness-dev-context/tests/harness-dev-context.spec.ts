@@ -304,6 +304,24 @@ describe('harness-dev-context', () => {
     expect(systemPrompts(resumed.session)).toEqual(logged)
     expect(latestRuntimeContext(resumed.session)).toContain('Current DeepSeek Harness Web GUI URL: "http://127.0.0.1:4568".')
   })
+
+  it('uses a configured harnessName in sections and runtime context', async () => {
+    const ctx = new Context()
+    onTestFinished(() => ctx.fiber.dispose())
+    provideWebServices(ctx)
+    await mountAgentLoopTestDependencies(ctx)
+    await ctx.plugin(HarnessDevContext, { harnessName: 'DianZi Harness' })
+    const assembly = await ctx.systemPrompt.assemble()
+    expect(assembly.sections.filter(entry => entry.name === 'harness:source' || entry.name === 'app:web-surface')
+      .map(entry => entry.text)).toEqual([
+      SOURCE_PROMPT.replace('DeepSeek Harness', 'DianZi Harness').replace('DSH', 'DianZi Harness'),
+      WEB_PROMPT.replace('DeepSeek Harness', 'DianZi Harness'),
+    ])
+    expect(renderContextSnapshot(assembly).split('\n\n').slice(1)).toEqual([
+      expect.stringMatching(/^Current DianZi Harness implementation checkout: ".+"\.$/u),
+      'Current DianZi Harness Web GUI URL: "http://127.0.0.1:4567".',
+    ])
+  })
 })
 
 function admittedMessages(assembly: import('@deepseek-ai/dsh-system-prompt').PromptAssembly) {

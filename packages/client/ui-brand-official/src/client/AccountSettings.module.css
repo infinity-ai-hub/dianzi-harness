@@ -85,9 +85,14 @@
 .presets, .fields { display: grid; gap: 8px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .presets button { padding-inline: 4px; font-size: 15px; }
 .presets button[aria-pressed='true'] { box-shadow: inset 0 0 0 1px var(--dsw-alias-label-primary); background: var(--dsw-alias-bg-layer-1); }
-.fields { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.fields { grid-template-columns: minmax(0, 1fr) minmax(140px, max-content); align-items: end; gap: 12px; }
 .fields label { display: grid; gap: 6px; min-width: 0; font-size: 13px; }
-.fields input, .fields output { min-width: 0; min-height: 32px; padding: 5px 10px; background: var(--dsw-alias-bg-layer-1); cursor: auto; font-size: 14px; }
+.fields input, .fields output { min-width: 0; height: 40px; min-height: 40px; padding: 0 10px; background: var(--dsw-alias-bg-layer-1); cursor: auto; font-size: 14px; }
+.fields input:focus { outline: none; border-color: var(--dsw-alias-label-primary); }
+.payable { box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 40px; padding: 0 10px; border: 0.5px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-md); background: var(--dsw-alias-bg-layer-1); font-size: 13px; }
+.payable span { color: var(--dsw-alias-label-secondary); }
+.payable strong { font-variant-numeric: tabular-nums; }
+.methods { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .form .submit, .form .submit:enabled:hover {
   background: var(--dsw-alias-button-primary-fill);
   color: var(--dsw-alias-label-primary-foreground);
@@ -100,4 +105,94 @@
 @container wallet (max-width: 390px) {
   .fields { grid-template-columns: minmax(0, 1fr); }
   .presets { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+.launcher {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+}
+
+.launcher[data-wide='false'] {
+  justify-content: center;
+}
+
+.launcherBtn, .launcherGear {
+  display: flex;
+  align-items: center;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.launcherBtn {
+  flex: 1;
+  min-width: 0;
+  gap: 8px;
+  padding: 6px 8px;
+  text-align: start;
+}
+
+.launcher[data-wide='false'] .launcherBtn {
+  flex: none;
+  padding: 4px;
+}
+
+.launcherGear {
+  flex: none;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.launcherBtn:enabled:hover, .launcherGear:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.launcherBtn:disabled {
+  opacity: .5;
+  cursor: default;
+}
+
+.launcherAvatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--dsw-alias-bg-layer-2);
+  color: var(--dsw-alias-label-primary);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.launcherInfo {
+  display: grid;
+  min-width: 0;
+  line-height: 1.25;
+}
+
+.launcherInfo strong, .launcherBalance {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.launcherInfo strong {
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.launcherBalance {
+  font-size: 11px;
+  color: var(--dsw-alias-label-secondary);
 }

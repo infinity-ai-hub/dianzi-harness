@@ -1,28 +1,65 @@
 /** Gateway model discovery and private Host writes for the desktop account. */
 import { isDeepStrictEqual } from 'node:util'
 
-const provider = 'dianzi-harness'
+const tokenName = 'dianzi-harness'
 const ref = 'DSH_DIANZI_HARNESS_API_KEY'
 const ns = 'llm-pi-ai'
-const path = ['providers', provider]
+
+type SupportedProtocol = 'openai-completions' | 'openai-responses' | 'anthropic-messages' | 'google-generative-ai'
+
+const ROUTES: Record<SupportedProtocol, { readonly key: string; readonly baseURL: (origin: string) => string }> = {
+  'openai-completions': { key: 'dianzi-harness', baseURL: origin => origin + '/v1' },
+  'openai-responses': { key: 'dianzi-harness-responses', baseURL: origin => origin + '/v1' },
+  'anthropic-messages': { key: 'dianzi-harness-anthropic', baseURL: origin => origin },
+  'google-generative-ai': { key: 'dianzi-harness-gemini', baseURL: origin => origin + '/v1beta' },
+}
+
+const ALL_ROUTE_KEYS = Object.values(ROUTES).map(route => route.key)
+const REASONING_LEVELS = new Set(['minimal', 'low', 'medium', 'high', 'xhigh', 'max'])
+const GEMINI_REASONING_LEVELS = new Set(['minimal', 'low', 'medium', 'high', 'xhigh'])
 
 type Invoke = (request: { namespace: string; method: string; args: Record<string, unknown> }, signal: AbortSignal) => Promise<unknown>
+type SetDefaultModel = (selection: { readonly provider: string; readonly model: string }) => Promise<boolean>
+
+interface ModelProfile {
+  readonly id: string
+  readonly name?: string
+  readonly input: readonly ('text' | 'image')[]
+  readonly contextWindow?: number
+  readonly maxTokens?: number
+  readonly reasoningEfforts?: Record<string, string>
+}
 
 function object(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid model service reply')
   return value as Record<string, unknown>
 }
 
-type Consent = (operation: 'create' | 'repair') => Promise<boolean>
+function isSupportedProtocol(value: unknown): value is SupportedProtocol {
+  return typeof value === 'string' && Object.prototype.hasOwnProperty.call(ROUTES, value)
+}
+
+function parseReasoningEfforts(raw: unknown, protocol: SupportedProtocol): Record<string, string> | undefined {
+  if (!Array.isArray(raw)) return undefined
+  const allowed = protocol === 'google-generative-ai' ? GEMINI_REASONING_LEVELS : REASONING_LEVELS
+  const efforts: Record<string, string> = {}
+  let count = 0
+  for (const item of raw) {
+    if (typeof item !== 'string' || !allowed.has(item) || Object.prototype.hasOwnProperty.call(efforts, item)) continue
+    efforts[item] = item
+    count++
+  }
+  return count > 0 ? efforts : undefined
+}
 
 function legacyToken(item: Record<string, unknown>) {
-  return item.name === provider && item.status === 1 && item.group === '' && item.auto_groups === null
+  return item.name === tokenName && item.status === 1 && item.group === '' && item.auto_groups === null
     && item.unlimited_quota === true && item.expired_time === -1 && item.remain_quota === 0
     && item.model_limits_enabled === false && item.model_limits === '' && (item.allow_ips === '' || item.allow_ips === null)
     && item.cross_group_retry === false
 }
 
-async function discover(origin: string, token: string, consent: Consent, active: () => boolean) {
+async function discover(origin: string, token: string, active: () => boolean) {
   async function request(route: string, body?: object, bearer = token, method = body ? 'POST' : 'GET') {
     const response = await fetch(origin + route, {
       method, redirect: 'error', signal: AbortSignal.timeout(15000),
@@ -31,68 +68,111 @@ async function discover(origin: string, token: string, consent: Consent, active:
     })
     if (!response.ok) throw new Error('Gateway request failed')
     const result = object(await response.json())
-    if (route.startsWith('/api/') && result.success !== true) throw new Error('Gateway rejected request')
+    if (result.success !== true) throw new Error('Gateway rejected request')
     return result.data
   }
   async function find() {
-    const { items } = object(await request('/api/token/search?keyword=' + provider))
+    const { items } = object(await request('/api/token/search?keyword=' + tokenName))
     if (!Array.isArray(items)) throw new Error('Missing token list')
-    const matches = items.map(object).filter(item => item.name === provider)
+    const matches = items.map(object).filter(item => item.name === tokenName)
     if (matches.length > 1) throw new Error('Ambiguous model token')
     return matches[0]
   }
   let item = await find()
   if (!item) {
-    if (!active() || !await consent('create') || !active()) return
-    await request('/api/token/', { name: provider, group: 'auto', expired_time: -1, unlimited_quota: true })
+    if (!active()) return
+    await request('/api/token/', { name: tokenName, group: 'auto', expired_time: -1, unlimited_quota: true })
     item = await find()
   }
   if (item?.status !== 1 || typeof item.id !== 'number' || !Number.isSafeInteger(item.id) || item.id <= 0) {
     throw new Error('Unavailable model token')
   }
-  const { key } = object(await request('/api/token/' + item.id + '/key', {}))
+  const { key } = object(await request(`/api/token/${String(item.id)}/key`, {}))
   if (typeof key !== 'string' || !/^[!-~]+$/.test(key)) throw new Error('Invalid model token')
   const secret = key.startsWith('sk-') ? key : 'sk-' + key
-  let entries = await request('/v1/models', undefined, secret)
+
+  let catalogData = object(await request('/v1/harness/models', undefined, secret))
+  let entries = catalogData.models
   if (Array.isArray(entries) && !entries.length && legacyToken(item)) {
     const available = await request('/api/user/models?group=auto')
     if (Array.isArray(available) && available.length) {
-      if (!active() || !await consent('repair') || !active()) return
-      // The gateway replaces all editable fields on PUT. Recheck the token after the prompt.
-      const current = object(await request('/api/token/' + item.id))
+      if (!active()) return
+      const current = object(await request(`/api/token/${String(item.id)}`))
       if (current.id !== item.id || !legacyToken(current) || !active()) return
       await request('/api/token/', {
-        id: item.id, name: provider, group: 'auto', expired_time: -1, unlimited_quota: true,
+        id: item.id, name: tokenName, group: 'auto', expired_time: -1, unlimited_quota: true,
         allow_ips: current.allow_ips, model_limits_enabled: false, model_limits: '', cross_group_retry: false,
       }, token, 'PUT')
-      entries = await request('/v1/models', undefined, secret)
+      catalogData = object(await request('/v1/harness/models', undefined, secret))
+      entries = catalogData.models
     }
   }
   if (!Array.isArray(entries)) throw new Error('Invalid model list')
+
   const seen = new Set<string>()
-  const models = []
-  for (const entry of entries) {
-    const { id, supported_endpoint_types: types } = object(entry)
-    if (typeof id !== 'string' || !id.trim() || seen.has(id)) continue
-    if (types != null && !Array.isArray(types)) throw new Error('Invalid model endpoints')
-    const chat = !types?.length || types.includes('openai')
-    if (!chat && !types.includes('openai-response')) continue
+  const byProtocol = new Map<SupportedProtocol, ModelProfile[]>()
+  const routeByModelId = new Map<string, string>()
+  let firstSelection: { provider: string; model: string } | undefined
+
+  for (const rawEntry of entries) {
+    const entry = object(rawEntry)
+    const id = typeof entry.id === 'string' ? entry.id.trim() : ''
+    if (!id || seen.has(id)) continue
+    const protocol: SupportedProtocol = entry.protocol === undefined
+      ? 'openai-completions'
+      : isSupportedProtocol(entry.protocol) ? entry.protocol : 'openai-completions'
+    if (entry.protocol !== undefined && !isSupportedProtocol(entry.protocol)) continue
+
     seen.add(id)
-    models.push(chat ? { id } : { id, api: 'openai-responses' })
+    const input: readonly ('text' | 'image')[] = Array.isArray(entry.input) && entry.input.includes('image')
+      ? ['text', 'image']
+      : ['text']
+    const name = typeof entry.name === 'string' && entry.name.trim() && entry.name.trim() !== id
+      ? entry.name.trim() : undefined
+    const contextWindow = typeof entry.context_window === 'number' && Number.isSafeInteger(entry.context_window) && entry.context_window > 0
+      ? entry.context_window : undefined
+    const maxTokens = typeof entry.max_tokens === 'number' && Number.isSafeInteger(entry.max_tokens) && entry.max_tokens > 0
+      ? entry.max_tokens : undefined
+    const reasoningEfforts = parseReasoningEfforts(entry.reasoning_efforts, protocol)
+
+    const profile: ModelProfile = {
+      id,
+      ...(name === undefined ? {} : { name }),
+      input,
+      ...(contextWindow === undefined ? {} : { contextWindow }),
+      ...(maxTokens === undefined ? {} : { maxTokens }),
+      ...(reasoningEfforts === undefined ? {} : { reasoningEfforts }),
+    }
+    const list = byProtocol.get(protocol) ?? []
+    list.push(profile)
+    byProtocol.set(protocol, list)
+
+    const routeKey = ROUTES[protocol].key
+    routeByModelId.set(id, routeKey)
+    firstSelection ??= { provider: routeKey, model: id }
   }
-  if (!models.length) {
+
+  if (seen.size === 0) {
     console.warn('Dianzi: no compatible models returned for the current token group')
     return
   }
-  return { secret, models }
+
+  const preferredId = typeof catalogData.default_model === 'string' ? catalogData.default_model.trim() : ''
+  const preferredRoute = preferredId ? routeByModelId.get(preferredId) : undefined
+  const defaultSelection = preferredRoute !== undefined
+    ? { provider: preferredRoute, model: preferredId }
+    : firstSelection
+
+  return { secret, byProtocol, count: seen.size, routeByModelId, defaultSelection }
 }
 
 /**
  * Serialize credential and provider writes, including sign-out behind in-flight discovery.
- * @param invoke Authenticated local Host RPC.
+ * @param invoke - Authenticated local Host RPC.
+ * @param setDefaultModel - Optional Host IPC writer for persisting the deployment default model.
  * @returns Sync returns the saved model count or false. Clear returns whether cleanup succeeded.
  */
-export function dianziModels(invoke: Invoke) {
+export function dianziModels(invoke: Invoke, setDefaultModel?: SetDefaultModel) {
   let queue = Promise.resolve()
   function run<T>(task: () => Promise<T>) {
     const result = queue.then(task).catch(() => false as const)
@@ -107,38 +187,99 @@ export function dianziModels(invoke: Invoke) {
     if (!Array.isArray(namespaces)) throw new Error('Missing model settings')
     const section = namespaces.map(object).find(item => item.ns === ns)
     if (!section || !Number.isSafeInteger(section.revision)) throw new Error('Missing adapter')
-    const previous = object(object(section.value).providers ?? {})[provider]
-    return { previous, expectedRevision: section.revision }
+    const providers = object(object(section.value).providers ?? {})
+    return { providers, expectedRevision: section.revision }
   }
   const unset = () => rpc('credentials', 'unset', { ref })
   return {
-    sync: (origin: string, token: string, consent: Consent, active: () => boolean) => run(async () => {
-      const { previous, expectedRevision } = await read()
-      if (previous !== undefined && (object(previous).apiKeyEnv !== ref || object(previous).baseURL !== origin + '/v1')) return false
-      if (!active()) return false
-      const catalog = await discover(origin, token, consent, active)
-      if (!catalog || !active()) return false
-      const value = {
-        displayName: '点子开工', apiKeyEnv: ref, api: 'openai-completions',
-        baseURL: origin + '/v1', models: catalog.models,
+    sync: (origin: string, token: string, active: () => boolean) => run(async () => {
+      const { providers: existingProviders, expectedRevision } = await read()
+      for (const [protocol, route] of Object.entries(ROUTES) as [SupportedProtocol, typeof ROUTES[SupportedProtocol]][]) {
+        const previous = existingProviders[route.key]
+        if (previous !== undefined) {
+          const prevObj = object(previous)
+          if (prevObj.apiKeyEnv !== ref || prevObj.baseURL !== route.baseURL(origin) || prevObj.api !== protocol) {
+            return false
+          }
+        }
       }
+      if (!active()) return false
+      const catalog = await discover(origin, token, active)
+      if (!catalog || !active()) return false
+
+      const nextProfiles = new Map<string, Record<string, unknown>>()
+      for (const [protocol, models] of catalog.byProtocol) {
+        const route = ROUTES[protocol]
+        nextProfiles.set(route.key, {
+          displayName: '点子开工',
+          apiKeyEnv: ref,
+          api: protocol,
+          baseURL: route.baseURL(origin),
+          models,
+        })
+      }
+
+      const ops: Record<string, unknown>[] = []
+      const hadAnyPrevious = ALL_ROUTE_KEYS.some(key => existingProviders[key] !== undefined)
+      for (const key of ALL_ROUTE_KEYS) {
+        const previous = existingProviders[key]
+        const next = nextProfiles.get(key)
+        if (next !== undefined) {
+          if (!isDeepStrictEqual(previous, next)) {
+            ops.push({ op: 'set', path: ['providers', key], value: next })
+          }
+        } else if (previous !== undefined) {
+          ops.push({ op: 'unset', path: ['providers', key] })
+        }
+      }
+
       await rpc('credentials', 'set', { ref, value: catalog.secret })
-      if (!isDeepStrictEqual(previous, value)) {
+      if (ops.length > 0) {
         try {
-          await rpc('settings', 'mutate', { ns, expectedRevision, ops: [{ op: 'set', path, value }] })
+          await rpc('settings', 'mutate', { ns, expectedRevision, ops })
         } catch (error) {
-          if (previous === undefined) await unset()
+          if (!hadAnyPrevious) await unset()
           throw error
         }
       }
-      return catalog.models.length
+
+      if (setDefaultModel && catalog.defaultSelection) {
+        let currentCatalog: unknown
+        try {
+          currentCatalog = await rpc('models', 'catalog', {})
+        } catch (_catalogReadError) {
+          // If reading the current catalog fails, fall back to setting the synced default model.
+        }
+        let shouldUpdateDefault = true
+        if (currentCatalog && typeof currentCatalog === 'object' && !Array.isArray(currentCatalog)) {
+          const currentDefault = (currentCatalog as Record<string, unknown>).default
+          if (currentDefault && typeof currentDefault === 'object' && !Array.isArray(currentDefault)) {
+            const def = currentDefault as Record<string, unknown>
+            if (typeof def.provider === 'string' && typeof def.model === 'string'
+              && catalog.routeByModelId.get(def.model) === def.provider) {
+              shouldUpdateDefault = false
+            }
+          }
+        }
+        if (shouldUpdateDefault) {
+          await setDefaultModel(catalog.defaultSelection)
+        }
+      }
+
+      return catalog.count
     }),
     clear: () => run(async () => {
-      const { previous, expectedRevision } = await read()
-      if (previous !== undefined && object(previous).apiKeyEnv !== ref) return true
+      const { providers: existingProviders, expectedRevision } = await read()
+      const ops: Record<string, unknown>[] = []
+      for (const key of ALL_ROUTE_KEYS) {
+        const previous = existingProviders[key]
+        if (previous !== undefined && object(previous).apiKeyEnv === ref) {
+          ops.push({ op: 'unset', path: ['providers', key] })
+        }
+      }
       await unset()
-      if (previous !== undefined) {
-        await rpc('settings', 'mutate', { ns, expectedRevision, ops: [{ op: 'unset', path }] })
+      if (ops.length > 0) {
+        await rpc('settings', 'mutate', { ns, expectedRevision, ops })
       }
       return true
     }),

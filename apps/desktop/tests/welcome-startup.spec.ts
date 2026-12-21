@@ -31,6 +31,10 @@ const state = vi.hoisted(() => ({
   moveTopWorkspace: vi.fn(),
   openDevTools: vi.fn(),
   closeWelcome: vi.fn(),
+  welcomeClose: vi.fn(),
+  workspaceClose: vi.fn(),
+  welcomeContents: { mainFrame: {}, send: vi.fn() },
+  minimizeWelcome: vi.fn(),
   welcomeLocale: undefined as DesktopLocale | undefined,
   productName: 'DeepSeek Harness',
   preference: 'zh',
@@ -58,6 +62,7 @@ vi.mock('electron', () => ({
     name: 'Harness',
     requestSingleInstanceLock: () => true,
     setAsDefaultProtocolClient: vi.fn(),
+    commandLine: { getSwitchValue: () => '' },
     whenReady: () => Promise.resolve(),
     getLocale: () => 'en',
     getVersion: () => '1.0.0',
@@ -78,7 +83,10 @@ vi.mock('electron', () => ({
       on: vi.fn(), once: vi.fn(), send: vi.fn(), openDevTools: state.openDevTools }
     static getAllWindows() { return [] }
     once(name: string, callback: () => void) { if (name === 'ready-to-show') this.ready = callback; return this }
-    on() { return this }
+    on(name: string, callback: () => void) {
+      if (name === 'close') state.workspaceClose.mockImplementation(callback)
+      return this
+    }
     isDestroyed() { return false }
     isMinimized() { return false }
     restore = vi.fn()
@@ -102,13 +110,13 @@ vi.mock('electron', () => ({
   },
   dialog: { showErrorBox: vi.fn(), showMessageBox: vi.fn() },
   Menu: { buildFromTemplate: state.menu, setApplicationMenu: vi.fn() },
-  nativeImage: { createFromPath: (path: string) => ({ path }) },
+  nativeImage: { createFromPath: (path: string) => ({ path, resize: (size: Electron.Size) => ({ path, ...size }) }) },
 }))
 // The Windows tray relabels through Menu as well; keep the menu call counts below platform-neutral.
 vi.mock('../src/tray.ts', () => ({ DesktopTray: class { relabel() {} dispose() {} } }))
 
 vi.mock('../src/paths.ts', () => ({ resolveDesktopPaths: () => ({ profile: '/profile' }) }))
-vi.mock('../src/settings.ts', () => ({ readDesktopSettings: () => ({ updates: { allowTestAuthPopupWindow: false } }) }))
+vi.mock('../src/settings.ts', () => ({ readDesktopSettings: () => ({ linuxTrayEnabled: false, updates: { allowTestAuthPopupWindow: false } }) }))
 vi.mock('../src/login-shell-environment.ts', async importOriginal => ({
   ...await importOriginal<typeof import('../src/login-shell-environment.ts')>(),
   readDesktopLoginShellEnvironment: async (base: NodeJS.ProcessEnv) => ({ environment: base, failures: [] }),
@@ -167,8 +175,10 @@ vi.mock('../src/welcome-window.ts', () => ({
     state.welcomeLocale = locale
     state.operations = operations
     await state.beforeWelcome()
-    return { once: vi.fn(), close: state.closeWelcome, isDestroyed: () => false,
-      show: vi.fn(), focus: vi.fn(), webContents: { send: vi.fn() } }
+    return { on: (name: string, callback: () => void) => {
+      if (name === 'close') state.welcomeClose.mockImplementation(callback)
+    }, once: vi.fn(), minimize: state.minimizeWelcome, close: state.closeWelcome, isDestroyed: () => false,
+    show: vi.fn(), focus: vi.fn(), webContents: state.welcomeContents }
   },
 }))
 
@@ -180,7 +190,7 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-function setupStartup(updated: boolean, productName: string) {
+function setupStartup(platform: NodeJS.Platform, updated: boolean, productName: string) {
   state.productName = productName
   vi.resetModules()
   vi.clearAllMocks()
@@ -189,7 +199,7 @@ function setupStartup(updated: boolean, productName: string) {
   state.hasApiKey = false
   state.operations = undefined
   state.accountState.mockResolvedValue({ status: 'signed-out', attempt: null, links: { usageUrl: '', topUpUrl: '' } })
-  if (updated) vi.stubGlobal('process', { ...process, platform: 'win32', argv: ['desktop', '--updated'] })
+  vi.stubGlobal('process', { ...process, platform, argv: updated ? ['desktop', '--updated'] : ['desktop'] })
   vi.useFakeTimers()
   vi.stubEnv('DSH_CLIENT_VERSION', '1.2.3')
   vi.stubEnv('DSH_DESKTOP_DEV_PROJECT_DIR', '/development-profile')
@@ -203,125 +213,25 @@ function setupStartup(updated: boolean, productName: string) {
   vi.stubEnv('DSH_DESKTOP_UPDATE_JOURNAL_DIR', undefined)
 }
 
-it('opens the Dianzi workspace directly without model credentials or a DeepSeek account', async () => {
-  setupStartup(false, '点子开工')
-  await import('../src/main.ts')
-  await vi.waitFor(() => { expect(state.showWorkspace).toHaveBeenCalledOnce() })
-  expect(state.beforeWelcome).not.toHaveBeenCalled()
-  expect(state.dialogLocale!().messages.aboutProduct).toBe('点子开工')
-})
-
-it.each([false, true])('starts welcome onboarding without carrying update focus into login or skip (Windows update=%s)', async (updated) => {
-  setupStartup(updated, 'DeepSeek Harness')
-  const reading = Promise.withResolvers<undefined>()
-  const loading = Promise.withResolvers<undefined>()
-  state.beforeRead.mockReturnValueOnce(reading.promise)
-  state.beforeWelcome.mockImplementationOnce(async () => {
+it.each([['darwin', false, '点子开工'], ['darwin', false, 'Harness Dev'], ['win32', true, 'DeepSeek Harness']] as const)(
+  'opens the Dianzi workspace directly across platforms without DeepSeek welcome onboarding (%s, updated=%s, app=%s)',
+  async (platform, updated, productName) => {
+    setupStartup(platform, updated, productName)
+    await import('../src/main.ts')
+    await vi.waitFor(() => { expect(state.showWorkspace).toHaveBeenCalledOnce() })
+    expect(state.beforeWelcome).not.toHaveBeenCalled()
+    expect(state.dialogLocale!().messages.aboutProduct).toBe('点子开工')
     expect(state.nativeTheme.themeSource).toBe(state.themePreference)
-    await loading.promise
-  })
-  const activate = () => {
-    state.appListeners.get('second-instance')!()
-    state.appListeners.get('open-url')!({ preventDefault: vi.fn() }, 'dsh://open')
-  }
-  await import('../src/main.ts')
-  await vi.waitFor(() => { expect(state.beforeRead).toHaveBeenCalledOnce() })
-  try {
-    activate()
-    expect(state.showWorkspace).not.toHaveBeenCalled()
-    reading.resolve(undefined)
-    await vi.waitFor(() => { expect(state.beforeWelcome).toHaveBeenCalledOnce() })
-    activate()
-    expect(state.showWorkspace).not.toHaveBeenCalled()
-  } finally {
-    reading.resolve(undefined)
-    loading.resolve(undefined)
-  }
-  await vi.waitFor(() => { expect(state.operations).toBeDefined() })
-  expect(state.startHost).toHaveBeenCalledOnce()
-  expect(state.loadWorkspace).toHaveBeenCalledExactlyOnceWith('dsh-app://app/')
-  expect(state.showWorkspace).not.toHaveBeenCalled()
-  state.loadWorkspace.mockClear()
-  expect(state.welcomeLocale).toMatchObject({ id: 'zh-CN' })
-  expect(await state.operations!.takeNotice()).toBeUndefined()
-  expect(state.dialogLocale!().id).toBe('zh-CN')
-  const attemptId = 'login' as NonNullable<AccountView['attempt']>['id']
-  const account: AccountView = { status: 'signed-out', links: { usageUrl: '', topUpUrl: '' },
-    attempt: { id: attemptId, phase: 'waiting-browser', authorizeUrl: 'https://example.test/login' } }
-  state.accountState.mockResolvedValue(account)
-  await state.operations!.copySignInLink(attemptId)
-  expect(state.copy).toHaveBeenCalledExactlyOnceWith('https://example.test/login?theme=light')
-  state.nativeTheme.shouldUseDarkColors = true
-  await state.operations!.copySignInLink(attemptId)
-  expect(state.copy).toHaveBeenLastCalledWith('https://example.test/login?theme=dark')
-  state.nativeTheme.shouldUseDarkColors = false
-  await expect(state.operations!.copySignInLink('stale' as typeof attemptId)).rejects.toThrow('login link is unavailable')
-  state.accountState.mockResolvedValue({ ...account, attempt: { id: attemptId, phase: 'expired' } })
-  await expect(state.operations!.copySignInLink(attemptId)).rejects.toThrow('login link is unavailable')
-  expect(state.copy).toHaveBeenCalledTimes(2)
-  await state.operations!.skip()
-  expect(state.loadWorkspace).not.toHaveBeenCalled()
-  expect(state.showWorkspace).toHaveBeenCalledOnce()
-  expect(state.moveTopWorkspace).not.toHaveBeenCalled()
-  expect(state.focusWorkspace).not.toHaveBeenCalled()
-  expect(state.windowOptions).toMatchObject({
-    ...(process.platform === 'darwin' ? { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 16, y: 18 }, vibrancy: 'sidebar' } : {}),
-    webPreferences: { contextIsolation: true, sandbox: true },
-  })
-  expect(state.closeWelcome).toHaveBeenCalledOnce()
-  activate()
-  expect(state.showWorkspace).toHaveBeenCalledTimes(3)
-  expect(state.quit).not.toHaveBeenCalled()
-  expect(state.stopHost).not.toHaveBeenCalled()
-  const contents = state.contents as { mainFrame: { url: string }; send: ReturnType<typeof vi.fn> }
-  expect(contents.send).toHaveBeenCalledWith(DESKTOP_IPC.enterWorkspace)
-  const event = { sender: contents, senderFrame: contents.mainFrame }
-  const bootstrap = state.handlers.get(DESKTOP_IPC.localeBootstrap)!
-  expect(await bootstrap(event)).toEqual({ languages: ['en-US'], preference: 'zh' })
-  state.preference = 'en'
-  expect(await bootstrap(event)).toEqual({ languages: ['en-US'], preference: 'en' })
-  const changed = state.listeners.get(DESKTOP_IPC.localeChanged)!
-  const initialMenus = state.menu.mock.calls.length
-  changed({ ...event, senderFrame: {} }, 'en')
-  changed(event, 42)
-  expect(state.menu).toHaveBeenCalledTimes(initialMenus)
-  changed(event, 'en')
-  expect(state.dialogLocale!().id).toBe('en')
-  expect(state.menu).toHaveBeenCalledTimes(initialMenus + 1)
-  expect(await bootstrap(event)).toEqual({ languages: ['en-US'], preference: 'en' })
-  const welcomeCount = state.beforeWelcome.mock.calls.length
-  state.hasApiKey = true
-  state.accountListener!({ ...account, status: 'credential-stored', attempt: null })
-  state.accountListener!({ ...account, status: 'signed-out', attempt: null })
-  state.expiryListener!()
-  await vi.advanceTimersByTimeAsync(0)
-  expect(state.beforeWelcome).toHaveBeenCalledTimes(welcomeCount)
-  expect(await state.operations!.takeNotice()).toBeUndefined()
-  state.hasApiKey = false
-  state.accountListener!({ ...account, status: 'credential-stored', attempt: null })
-  state.accountListener!({ ...account, status: 'signed-out', attempt: null })
-  state.expiryListener!()
-  await vi.waitFor(() => { expect(state.beforeWelcome).toHaveBeenCalledTimes(welcomeCount + 1) })
-  expect(await state.operations!.takeNotice()).toBe('session-expired')
-  expect(await state.operations!.takeNotice()).toBeUndefined()
-  state.accountListener!({ ...account, status: 'signed-out', attempt: null })
-  await vi.advanceTimersByTimeAsync(0)
-  expect(await state.operations!.takeNotice()).toBeUndefined()
-  state.accountListener!({ ...account, status: 'credential-stored', attempt: null })
-  state.accountListener!({ ...account, status: 'signed-out', attempt: null })
-  await vi.advanceTimersByTimeAsync(0)
-  expect(await state.operations!.takeNotice()).toBeUndefined()
-  state.showWorkspace.mockClear()
-  state.focusWorkspace.mockClear()
-  vi.stubEnv('DSH_DESKTOP_OPEN_DEVTOOLS', '1')
-  state.accountListener!({ ...account, status: 'credential-stored', attempt: { id: attemptId, phase: 'succeeded' } })
-  await vi.waitFor(() => { expect(state.showInactiveWorkspace).toHaveBeenCalledOnce() })
-  expect(state.showWorkspace).not.toHaveBeenCalled()
-  expect(state.focusWorkspace).not.toHaveBeenCalled()
-  expect(state.moveTopWorkspace).not.toHaveBeenCalled()
-  expect(state.openDevTools).not.toHaveBeenCalled()
-  state.appListeners.get('open-url')!({ preventDefault: vi.fn() }, 'dsh://open')
-  expect(state.showWorkspace).toHaveBeenCalledOnce()
-  expect(state.focusWorkspace).toHaveBeenCalledOnce()
+    expect(state.startHost).toHaveBeenCalledOnce()
+    expect(state.loadWorkspace).toHaveBeenCalledExactlyOnceWith('dsh-app://app/')
 
-})
+    const contents = state.contents as { mainFrame: { url: string }; send: ReturnType<typeof vi.fn> }
+    const event = { sender: contents, senderFrame: contents.mainFrame }
+    const bootstrap = state.handlers.get(DESKTOP_IPC.localeBootstrap)!
+    expect(await bootstrap(event)).toEqual({ languages: ['en-US'], preference: 'zh' })
+    const changed = state.listeners.get(DESKTOP_IPC.localeChanged)!
+    changed(event, 'en')
+    expect(state.dialogLocale!().id).toBe('en')
+    expect(state.dialogLocale!().messages.aboutProduct).toBe('点子开工')
+  },
+)

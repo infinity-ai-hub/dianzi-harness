@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
 import { Context } from '@deepseek-ai/cordis'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import { apply, inject } from '../src/client/index.ts'
+import { AccountSettings, desktopAccount } from '../src/client/AccountSettings.tsx'
+import { dictionaries } from '../src/client/locales.ts'
 import { BrandMark } from '../src/client/Brand.tsx'
 import { apply as hostApply } from '../src/index.ts'
 
@@ -78,5 +80,142 @@ describe('official browser-brand plugin', () => {
     expect(mark.container.querySelector('img')?.width).toBe(64)
     mark.rerender(<BrandMark size={24} />)
     expect(mark.container.querySelector('img')?.width).toBe(24)
+  })
+
+  it('registers desktop account section and sidebar launcher when window.dianziAccount is present', async () => {
+    vi.stubGlobal('dianziAccount', vi.fn(async () => null))
+    const ctx = new Context()
+    await ctx.plugin(SlotRegistry).await()
+    ctx.provide('locale', { register: () => () => {}, bind: () => (key: string) => key } as never)
+    const slots = ctx.get('slots') as SlotRegistry
+    slots.register({
+      name: 'root',
+      children: {
+        'sidebar.brand.mark': { kind: 'single', scope: 'root' },
+        'sidebar.brand.name': { kind: 'single', scope: 'root' },
+        'conversation.hero.frame': { kind: 'hoc', scope: 'root' },
+        'conversation.hero.headline': { kind: 'hoc', scope: 'root' },
+        'conversation.hero.brand.mark': { kind: 'single', scope: 'root' },
+        'settings.section': { kind: 'list', scope: 'root' },
+        'settings.launcher': { kind: 'single', scope: 'root' },
+      },
+    } as never, () => null)
+    const fiber = ctx.plugin({ inject: [...inject], apply })
+    await fiber.await()
+    expect(slots.entries('settings.section')).toHaveLength(1)
+    expect(slots.entries('settings.launcher')).toHaveLength(1)
+    await fiber.dispose()
+  })
+
+  it('shows user email, USD balance without credits, and sign-out without orders or usage in AccountSettings', async () => {
+    const bridge = vi.fn(async (command: string) => {
+      switch (command) {
+        case 'overview':
+          return { id: 1, display_name: 'Root User', username: 'root', email: 'root@dianzikaigong.com', quota: 24643702 }
+        case 'unit':
+          return { quota_per_unit: 500000, quota_display_type: 'USD' }
+        case 'plans':
+          return {
+            payment_compliance_confirmed: true, enable_airwallex_topup: true, airwallex_enabled: false,
+            airwallex_min_topup: 5, waffo_pancake_min_topup: 5, amount_options: [5, 10],
+            pay_methods: [
+              { name: 'Airwallex', type: 'airwallex', min_topup: '5' },
+              { name: 'Waffo Pancake', type: 'waffo_pancake', min_topup: '5' },
+            ],
+          }
+        case 'models':
+          return 3
+        case 'logout':
+          return true
+        default:
+          return undefined
+      }
+    })
+    vi.stubGlobal('dianziAccount', bridge)
+    const store = desktopAccount(bridge)
+    const stop = store.start()
+    const t = (key: string) => (key in dictionaries.zh ? dictionaries.zh[key as keyof typeof dictionaries.zh] : key)
+    const view = render(<AccountSettings store={store} t={t} close={() => {}} />)
+
+    expect(await screen.findByText('Root User')).toBeTruthy()
+    expect(screen.getByText('root@dianzikaigong.com')).toBeTruthy()
+    expect(screen.getByText('$49.29')).toBeTruthy()
+    expect(screen.getByText('额度充值')).toBeTruthy()
+    expect(screen.getByText('退出登录')).toBeTruthy()
+    expect(await screen.findByText('Waffo Pancake 立即支付')).toBeTruthy()
+
+    const text = view.container.textContent ?? ''
+    expect(text).not.toContain('https://platform.dianzikaigong.com')
+    expect(text).not.toContain('积分')
+    expect(text).not.toContain('退出并断开模型')
+    expect(text).not.toContain('最近五笔订单')
+    expect(text).not.toContain('使用明细')
+    expect(text).not.toContain('支付方式')
+    expect(text).not.toContain('获取报价')
+
+    view.unmount()
+    const reopened = render(<AccountSettings store={store} t={t} close={() => {}} />)
+    expect(await screen.findByText('Waffo Pancake 立即支付')).toBeTruthy()
+    expect(bridge.mock.calls.filter(([command]) => command === 'plans')).toHaveLength(1)
+
+    fireEvent.click(screen.getByText('刷新余额'))
+    await vi.waitFor(() => expect(bridge.mock.calls.filter(([command]) => command === 'unit')).toHaveLength(2))
+    await vi.waitFor(() => expect(screen.getByText('刷新余额').hasAttribute('disabled')).toBe(false))
+    expect(reopened.container.querySelector('progress')).toBeNull()
+    expect(bridge.mock.calls.filter(([command]) => command === 'plans')).toHaveLength(1)
+
+    fireEvent.click(screen.getByText('退出登录'))
+    expect(await screen.findByText('登录')).toBeTruthy()
+    expect(bridge).toHaveBeenCalledWith('logout', undefined, undefined)
+    expect(reopened).toBeTruthy()
+    stop()
+  })
+
+  it('throttles focus refreshes and keeps account controls enabled while refreshing', async () => {
+    let now = 1_000_000
+    vi.spyOn(Date, 'now').mockImplementation(() => now)
+    let release: (() => void) | undefined
+    let overviewCalls = 0
+    const bridge = vi.fn(async (command: string) => {
+      switch (command) {
+        case 'overview':
+          overviewCalls++
+          if (overviewCalls > 1) await new Promise<void>((resolve) => { release = resolve })
+          return { id: 1, display_name: 'Root User', username: 'root', email: '', quota: 24643702 }
+        case 'unit':
+          return { quota_per_unit: 500000, quota_display_type: 'USD' }
+        case 'plans':
+          return {
+            payment_compliance_confirmed: true, enable_airwallex_topup: true, airwallex_enabled: false,
+            airwallex_min_topup: 5, amount_options: [5],
+            pay_methods: [{ name: 'Waffo Pancake', type: 'waffo_pancake', min_topup: '5' }],
+          }
+        case 'models':
+          return 3
+        default:
+          return undefined
+      }
+    })
+    vi.stubGlobal('dianziAccount', bridge)
+    const store = desktopAccount(bridge)
+    const stop = store.start()
+    const t = (key: string) => (key in dictionaries.zh ? dictionaries.zh[key as keyof typeof dictionaries.zh] : key)
+    render(<AccountSettings store={store} t={t} close={() => {}} />)
+    expect(await screen.findByText('Root User')).toBeTruthy()
+    await vi.waitFor(() => expect(bridge.mock.calls.filter(([command]) => command === 'unit')).toHaveLength(1))
+
+    window.dispatchEvent(new Event('focus'))
+    await Promise.resolve()
+    expect(bridge.mock.calls.filter(([command]) => command === 'overview')).toHaveLength(1)
+
+    now += 61_000
+    window.dispatchEvent(new Event('focus'))
+    await vi.waitFor(() => expect(bridge.mock.calls.filter(([command]) => command === 'overview')).toHaveLength(2))
+    expect(store.read().busy).toBe(false)
+    expect(screen.getByText('刷新余额').hasAttribute('disabled')).toBe(false)
+    release?.()
+    await vi.waitFor(() => expect(bridge.mock.calls.filter(([command]) => command === 'unit')).toHaveLength(2))
+    expect(screen.getByText('刷新余额').hasAttribute('disabled')).toBe(false)
+    stop()
   })
 })

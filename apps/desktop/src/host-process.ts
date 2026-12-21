@@ -66,6 +66,11 @@ type DesktopHostEvent = ReadyEvent | FatalEvent | PlatformSessionEvent | {
   readonly activeTasks: boolean
   readonly scheduledTasks: boolean
   readonly error?: string
+} | {
+  readonly type: 'set-default-model'
+  readonly requestId: number
+  readonly ok: boolean
+  readonly error?: string
 }
 
 /** Correlated answer to one shell control request. */
@@ -139,6 +144,9 @@ function isDesktopHostEvent(message: unknown): message is DesktopHostEvent {
     case 'quit-inspection':
       return Number.isSafeInteger(candidate.requestId) && typeof candidate.activeTasks === 'boolean'
         && typeof candidate.scheduledTasks === 'boolean' && (candidate.error === undefined || typeof candidate.error === 'string')
+    case 'set-default-model':
+      return Number.isSafeInteger(candidate.requestId) && typeof candidate.ok === 'boolean'
+        && (candidate.error === undefined || typeof candidate.error === 'string')
     default:
       return false
   }
@@ -374,9 +382,24 @@ export class DesktopHostProcess {
     return response.resource
   }
 
+  /**
+   * Persist the deployment default model selection for newly created sessions.
+   * @param selection - Dianzi provider route and model id.
+   * @returns Whether the Host saved the default selection.
+   */
+  async setDefaultModel(selection: { readonly provider: string; readonly model: string }): Promise<boolean> {
+    const response = await this.control(
+      { type: 'set-default-model', provider: selection.provider, model: selection.model },
+      10_000, 'desktop default model: save timed out', 'desktop default model',
+    )
+    if (response.type !== 'set-default-model') throw new Error('Host returned a different control response')
+    return response.ok
+  }
+
   private async control(
     request: { readonly type: 'update-tasks'; readonly action: 'inspect' | 'lock' | 'unlock' } | { readonly type: 'quit-inspection' }
-      | { readonly type: 'file-drag-resource'; readonly address: string },
+      | { readonly type: 'file-drag-resource'; readonly address: string }
+      | { readonly type: 'set-default-model'; readonly provider: string; readonly model: string },
     deadlineMs: number, deadlineMessage: string, operation: string, signal?: AbortSignal,
   ): Promise<DesktopHostControlResponse> {
     const child = this.child
