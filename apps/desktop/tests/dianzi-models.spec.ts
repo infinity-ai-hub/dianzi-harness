@@ -1,4 +1,4 @@
-/** Account discovery fixtures exercise the private credential and settings operations. */
+/** Account discovery fixtures exercise the private credential, multi-protocol settings, and default-model operations. */
 import { afterEach, expect, it, vi } from 'vitest'
 import { dianziModels } from '../src/dianzi-models.ts'
 
@@ -6,7 +6,7 @@ const origin = 'https://gateway.invalid'
 const name = 'dianzi-harness'
 afterEach(() => { vi.unstubAllGlobals() })
 
-function setup(status?: number, previous?: object) {
+function setup(status?: number, previousProviders: Record<string, unknown> = {}, defaultSelection = { provider: 'deepseek-official', model: 'deepseek-flash' }) {
   let state = status
   const gateway = vi.fn(async (url: string, init: RequestInit) => {
     const result = (data: object) => Response.json({ success: true, data })
@@ -18,54 +18,163 @@ function setup(status?: number, previous?: object) {
       return result({})
     }
     if (url === origin + '/api/token/1/key') return result({ key: 'sk-fixture' })
-    if (url === origin + '/v1/models' && new Headers(init.headers).get('Authorization') === 'Bearer sk-fixture') {
-      return Response.json({ data: [
-        { id: 'chat' }, { id: 'chat' }, { id: 'image', supported_endpoint_types: ['image-generation'] },
-        { id: 'response', supported_endpoint_types: ['openai-response'] },
-      ] })
+    if (url === origin + '/v1/harness/models' && new Headers(init.headers).get('Authorization') === 'Bearer sk-fixture') {
+      return result({
+        default_model: 'claude-sonnet-4-6',
+        models: [
+          {
+            id: 'claude-sonnet-4-6',
+            name: 'Claude Sonnet 4.6',
+            protocol: 'anthropic-messages',
+            input: ['text', 'image'],
+            context_window: 200000,
+            max_tokens: 64000,
+            reasoning_efforts: ['low', 'medium', 'high'],
+          },
+          { id: 'deepseek-chat', protocol: 'openai-completions', input: ['text'], context_window: 128000, max_tokens: 64000 },
+          { id: 'deepseek-chat', protocol: 'openai-completions', input: ['text'] },
+          {
+            id: 'o3-pro',
+            protocol: 'openai-responses',
+            input: ['text', 'image'],
+            context_window: 200000,
+            max_tokens: 100000,
+            reasoning_efforts: ['low', 'medium', 'high'],
+          },
+        ],
+      })
     }
-    throw new Error('Unexpected gateway operation')
+    throw new Error('Unexpected gateway operation: ' + url)
   })
   vi.stubGlobal('fetch', gateway)
-  const invoke = vi.fn(async (_request: { method: string; args: Record<string, unknown> }) => ({
-    namespaces: [{ ns: 'llm-pi-ai', revision: 4, value: { providers: { [name]: previous } } }],
-  }))
-  const host = dianziModels(invoke)
-  const sync = (allow: boolean) => host.sync(origin, 'session', async () => allow, () => true)
-  return { sync, gateway, invoke }
+  const invoke = vi.fn(async (request: { namespace: string; method: string; args: Record<string, unknown> }) => {
+    if (request.namespace === 'models' && request.method === 'catalog') {
+      return { default: defaultSelection }
+    }
+    return {
+      namespaces: [{ ns: 'llm-pi-ai', revision: 4, value: { providers: previousProviders } }],
+    }
+  })
+  const setDefaultModel = vi.fn(async () => true)
+  const host = dianziModels(invoke, setDefaultModel)
+  const sync = () => host.sync(origin, 'session', () => true)
+  return { host, sync, gateway, invoke, setDefaultModel }
 }
 
-it('creates a token only after consent and writes only compatible unique models', async () => {
-  const { sync, gateway, invoke } = setup()
-  expect(await sync(false)).toBe(false)
-  expect(gateway).toHaveBeenCalledTimes(1)
-  expect(await sync(true)).toBe(2)
+it('silently creates an auto-group token, splits models by protocol with vision/reasoning specs, and initializes default model', async () => {
+  const { sync, gateway, invoke, setDefaultModel } = setup()
+  expect(await sync()).toBe(3)
   expect(gateway).toHaveBeenCalledWith(origin + '/api/token/', expect.objectContaining({
-    method: 'POST', body: expect.stringContaining('"group":"auto"'),
+    method: 'POST', body: expect.stringContaining('"group":"auto"') as string,
   }))
-  const writes = invoke.mock.calls.map(([request]) => request).filter(request => request.method !== 'describe')
+  const writes = invoke.mock.calls.map(([request]) => request)
+    .filter(request => request.method !== 'describe' && request.method !== 'catalog')
   expect(writes).toMatchObject([
     { method: 'set', args: { ref: 'DSH_DIANZI_HARNESS_API_KEY', value: 'sk-fixture' } },
-    { method: 'mutate', args: { expectedRevision: 4, ops: [
-      { op: 'set', path: ['providers', name], value: { models: [{ id: 'chat' }, { id: 'response', api: 'openai-responses' }] } },
-    ] } },
+    {
+      method: 'mutate',
+      args: {
+        expectedRevision: 4,
+        ops: [
+          {
+            op: 'set',
+            path: ['providers', 'dianzi-harness'],
+            value: {
+              displayName: '点子开工',
+              apiKeyEnv: 'DSH_DIANZI_HARNESS_API_KEY',
+              api: 'openai-completions',
+              baseURL: origin + '/v1',
+              models: [{ id: 'deepseek-chat', input: ['text'], contextWindow: 128000, maxTokens: 64000 }],
+            },
+          },
+          {
+            op: 'set',
+            path: ['providers', 'dianzi-harness-responses'],
+            value: {
+              displayName: '点子开工',
+              apiKeyEnv: 'DSH_DIANZI_HARNESS_API_KEY',
+              api: 'openai-responses',
+              baseURL: origin + '/v1',
+              models: [{
+                id: 'o3-pro',
+                input: ['text', 'image'],
+                contextWindow: 200000,
+                maxTokens: 100000,
+                reasoningEfforts: { low: 'low', medium: 'medium', high: 'high' },
+              }],
+            },
+          },
+          {
+            op: 'set',
+            path: ['providers', 'dianzi-harness-anthropic'],
+            value: {
+              displayName: '点子开工',
+              apiKeyEnv: 'DSH_DIANZI_HARNESS_API_KEY',
+              api: 'anthropic-messages',
+              baseURL: origin,
+              models: [{
+                id: 'claude-sonnet-4-6',
+                name: 'Claude Sonnet 4.6',
+                input: ['text', 'image'],
+                contextWindow: 200000,
+                maxTokens: 64000,
+                reasoningEfforts: { low: 'low', medium: 'medium', high: 'high' },
+              }],
+            },
+          },
+        ],
+      },
+    },
   ])
   expect(JSON.stringify(writes[1])).not.toContain('sk-fixture')
+  expect(setDefaultModel).toHaveBeenCalledExactlyOnceWith({
+    provider: 'dianzi-harness-anthropic',
+    model: 'claude-sonnet-4-6',
+  })
+})
+
+it('preserves an already-valid Dianzi default model on re-sync and clears all Dianzi routes on sign-out', async () => {
+  const { host, sync, invoke, setDefaultModel } = setup(
+    1,
+    {
+      'dianzi-harness': { apiKeyEnv: 'DSH_DIANZI_HARNESS_API_KEY', api: 'openai-completions', baseURL: origin + '/v1', models: [] },
+      'dianzi-harness-anthropic': { apiKeyEnv: 'DSH_DIANZI_HARNESS_API_KEY', api: 'anthropic-messages', baseURL: origin, models: [] },
+    },
+    { provider: 'dianzi-harness', model: 'deepseek-chat' },
+  )
+  expect(await sync()).toBe(3)
+  expect(setDefaultModel).not.toHaveBeenCalled()
+
+  invoke.mockClear()
+  expect(await host.clear()).toBe(true)
+  expect(invoke.mock.calls.map(([request]) => request)).toContainEqual(expect.objectContaining({
+    namespace: 'credentials', method: 'unset', args: { ref: 'DSH_DIANZI_HARNESS_API_KEY' },
+  }))
+  expect(invoke.mock.calls.map(([request]) => request)).toContainEqual(expect.objectContaining({
+    namespace: 'settings',
+    method: 'mutate',
+    args: expect.objectContaining({
+      ops: [
+        { op: 'unset', path: ['providers', 'dianzi-harness'] },
+        { op: 'unset', path: ['providers', 'dianzi-harness-anthropic'] },
+      ],
+    }) as Record<string, unknown>,
+  }))
 })
 
 it('leaves a disabled token disabled and preserves an unrelated local profile', async () => {
   const disabled = setup(2)
-  expect(await disabled.sync(true)).toBe(false)
+  expect(await disabled.sync()).toBe(false)
   expect(disabled.gateway).toHaveBeenCalledTimes(1)
   expect(disabled.invoke).toHaveBeenCalledTimes(1)
-  const custom = setup(1, { apiKeyEnv: 'CUSTOM' })
-  expect(await custom.sync(true)).toBe(false)
+  const custom = setup(1, { [name]: { apiKeyEnv: 'CUSTOM' } })
+  expect(await custom.sync()).toBe(false)
   expect(custom.gateway).not.toHaveBeenCalled()
   expect(custom.invoke).toHaveBeenCalledTimes(1)
 })
 
-it.each(['repair', 'cancel', 'restricted', 'edited', 'empty'] as const)(
-  'checks routing, consent and current permissions before updating an empty legacy token (%s)', async (scenario) => {
+it.each(['repair', 'restricted', 'edited', 'empty'] as const)(
+  'silently checks routing and current permissions before updating an empty legacy token (%s)', async (scenario) => {
     const { invoke } = setup()
     const legacy = {
       id: 9, name, status: 1, group: '', unlimited_quota: true, remain_quota: 0, expired_time: -1,
@@ -77,25 +186,28 @@ it.each(['repair', 'cancel', 'restricted', 'edited', 'empty'] as const)(
       const reply = (data: object) => Response.json({ success: true, data })
       if (url.endsWith('search?keyword=' + name)) return reply({ items: [legacy] })
       if (url.endsWith('/9/key')) return reply({ key: 'fixture' })
-      if (url.endsWith('/v1/models')) return reply(updated ? [{ id: 'chat' }] : [])
+      if (url.endsWith('/v1/harness/models')) {
+        return reply({
+          default_model: updated ? 'chat' : '',
+          models: updated ? [{ id: 'chat', protocol: 'openai-completions', input: ['text'] }] : [],
+        })
+      }
       if (url.endsWith('/api/user/models?group=auto')) return reply(scenario === 'empty' ? [] : ['chat'])
       if (url.endsWith('/api/token/9')) return reply(scenario === 'edited' ? { ...legacy, allow_ips: '127.0.0.1' } : legacy)
       if (url.endsWith('/api/token/') && init.method === 'PUT') {
         updated = true
         return reply({})
       }
-      throw new Error('Unexpected request')
+      throw new Error('Unexpected request: ' + url)
     })
     vi.stubGlobal('fetch', gateway)
-    const consent = vi.fn(async () => scenario !== 'cancel')
-    expect(await dianziModels(invoke).sync(origin, 'session', consent, () => true)).toBe(scenario === 'repair' ? 1 : false)
+    expect(await dianziModels(invoke).sync(origin, 'session', () => true)).toBe(scenario === 'repair' ? 1 : false)
     expect(updated).toBe(scenario === 'repair')
     if (updated) {
-      expect(consent).toHaveBeenCalledWith('repair')
       expect(gateway).toHaveBeenCalledWith(origin + '/api/token/', expect.objectContaining({
-        method: 'PUT', body: expect.stringContaining('"group":"auto"'),
+        method: 'PUT', body: expect.stringContaining('"group":"auto"') as string,
       }))
-      expect(gateway.mock.calls.filter(([url]) => url.endsWith('/v1/models'))).toHaveLength(2)
+      expect(gateway.mock.calls.filter(([url]) => url.endsWith('/v1/harness/models'))).toHaveLength(2)
     } else expect(invoke).toHaveBeenCalledTimes(1)
   },
 )
@@ -107,6 +219,6 @@ it('does not report a synced count when local settings reject the catalog', asyn
     if (request.method === 'mutate') throw new Error('Settings conflict')
     return local(request)
   })
-  expect(await sync(true)).toBe(false)
+  expect(await sync()).toBe(false)
   expect(invoke.mock.calls.map(([request]) => request.method)).toEqual(['describe', 'set', 'mutate', 'unset'])
 })

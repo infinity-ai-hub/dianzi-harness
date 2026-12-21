@@ -1,13 +1,20 @@
 /** Local Apple Silicon preview using the verified desktop runtime. */
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createElectronBuilderConfig } from './electron-builder-config.mjs'
 
 const config = createElectronBuilderConfig()
 const root = join(import.meta.dirname, '..')
-config.productName = '点子开工'
-config.extraMetadata.productName = config.productName
+const dianziVersion = process.env.DSH_DIANZI_VERSION?.trim()
+  || JSON.parse(readFileSync(join(root, 'dianzi-version.json'), 'utf8')).version
+const productName = process.env.DSH_DIANZI_PRODUCT_NAME?.trim() || '点子开工'
+const artifactPrefix = process.env.DSH_DIANZI_ARTIFACT_PREFIX?.trim() || 'dianzi-harness'
+config.productName = productName
+config.extraMetadata.productName = productName
+config.extraMetadata.version = dianziVersion
+config.artifactName = `${artifactPrefix}-\${version}-\${os}-\${arch}.\${ext}`
 config.mac.icon = join(root, 'resources/dianzi.icns')
-config.mac.extendInfo.NSMicrophoneUsageDescription = '点子开工使用麦克风将语音转为输入框中的文字。'
+config.mac.extendInfo.NSMicrophoneUsageDescription = `${productName}使用麦克风将语音转为输入框中的文字。`
 config.directories.output = join(root, '.desktop-build/dianzi-local')
 const icon = config.extraResources.find(resource => resource.to === 'icon.png')
 if (!icon) throw new Error('Missing desktop icon resource')

@@ -5,7 +5,7 @@ import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { Account, BrandMark, BrandName, HomeFrame, HomeHeading } from './Brand.tsx'
-import { AccountSettings, desktopAccount } from './AccountSettings.tsx'
+import { AccountSettings, DesktopLauncher, desktopAccount } from './AccountSettings.tsx'
 import { dictionaries } from './locales.ts'
 
 /** Client services used by the brand contributions. */
@@ -27,6 +27,9 @@ export function apply(ctx: Context): void {
       name: 'settings.section', id: 'account', order: -10, label: () => t('account'),
       locale: 'dianzi', inject: () => ({ store }),
     }, AccountSettings))
+    ctx.slots.inject('settings.launcher', () => ctx.slots.register({
+      name: 'settings.launcher', locale: 'dianzi', inject: () => ({ store }),
+    }, DesktopLauncher))
   } else ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register({
     name: 'sidebar.footer.action', id: 'dianzi-account', locale: 'dianzi',
   }, Account))

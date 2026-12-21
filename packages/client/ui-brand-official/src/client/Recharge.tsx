@@ -1,30 +1,58 @@
-/** Server-quoted credits and explicit order confirmation. */
+/** Gateway payment channels with an automatic quote and direct checkout. */
 import { useEffect, useRef, useState } from 'react'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type { Member } from './platform.ts'
+import type { Member, PaymentMethod, RechargePlans } from './platform.ts'
 import panel from './AccountSettings.module.css'
 import css from './Brand.module.css'
 
-type Order = { stage: 'ready' | 'quoting' | 'failed' | 'unknown' }
-  | { stage: 'quoted' | 'ordering'; price: string }
-  | { stage: 'payment'; link: string }
+type Order = { stage: 'ready' | 'paying' | 'unknown' | 'opened' }
 
 /**
  * @param props - Verified platform account and localized controls.
- * @returns Credit selector with the platform's minimum and a hosted payment link.
+ * @returns Amount selector, live payable quote and one pay action per enabled channel.
  */
 export function Recharge({ member, t, settings = false }: { member: Member; settings?: boolean } & Pick<PropsLocale<'dianzi'>, 't'>) {
-  const [plans, setPlans] = useState<Awaited<ReturnType<Member['plans']>> | null>(null)
+  const [plans, setPlans] = useState<RechargePlans | null | undefined>(() => member.loadedPlans ?? null)
   const [amount, setAmount] = useState('')
   const [order, setOrder] = useState<Order>({ stage: 'ready' })
+  const [quote, setQuote] = useState<string | undefined>(undefined)
   const checkout = useRef<AbortController | null>(null)
+  const memberRef = useRef(member)
+  memberRef.current = member
+  const requested = /^\d+$/.test(amount) && Number.isSafeInteger(Number(amount)) ? Number(amount) : 0
+  const quoteType = plans?.methods[0]?.type
+  const quoteMin = plans?.methods[0]?.min
   useEffect(() => {
-    const load = new AbortController()
-    void member.plans(load.signal).then((value) => {
-      if (!load.signal.aborted) setPlans(value)
-    }, () => { if (!load.signal.aborted) setPlans(undefined) })
-    return () => { load.abort() }
+    if (member.loadedPlans) {
+      setPlans(member.loadedPlans)
+      return
+    }
+    setPlans(null)
+    let active = true
+    void member.plans().then((value) => {
+      if (active) setPlans(value)
+    }, () => { if (active) setPlans(undefined) })
+    return () => { active = false }
   }, [member])
+  useEffect(() => {
+    if (quoteType === undefined || quoteMin === undefined || requested < quoteMin) {
+      setQuote(undefined)
+      return
+    }
+    const controller = new AbortController()
+    let active = true
+    setQuote(undefined)
+    const timer = setTimeout(() => {
+      void memberRef.current.checkout(requested, 'amount', quoteType, controller.signal).then((value) => {
+        if (active) setQuote(value)
+      }, () => { if (active) setQuote(undefined) })
+    }, 250)
+    return () => {
+      active = false
+      clearTimeout(timer)
+      controller.abort()
+    }
+  }, [quoteType, quoteMin, requested])
   useEffect(() => () => { checkout.current?.abort() }, [])
   if (plans === null) return <progress />
   if (!plans) return <span role="alert">{t('failed')}</span>
@@ -32,19 +60,24 @@ export function Recharge({ member, t, settings = false }: { member: Member; sett
     setAmount(value)
     setOrder({ stage: 'ready' })
   }
-  const valid = /^\d+$/.test(amount) && Number.isSafeInteger(Number(amount)) && Number(amount) >= plans.min
-  const locked = order.stage !== 'ready' && order.stage !== 'quoted' && order.stage !== 'failed'
-  const submit = async () => {
-    if (!valid || locked || checkout.current) return
+  const locked = order.stage === 'paying' || order.stage === 'unknown'
+  const submit = async (method: PaymentMethod) => {
+    if (requested < 1 || requested < method.min || locked || order.stage === 'opened' || checkout.current) return
     const controller = new AbortController()
     checkout.current = controller
-    const pay = order.stage === 'quoted'
-    setOrder(pay ? { stage: 'ordering', price: order.price } : { stage: 'quoting' })
-    const value = await member.checkout(Number(amount), pay ? 'pay' : 'amount', controller.signal).catch(() => undefined)
-    checkout.current = null
-    if (controller.signal.aborted) return
-    if (!value) setOrder({ stage: pay ? 'unknown' : 'failed' })
-    else setOrder(pay ? { stage: 'payment', link: value } : { stage: 'quoted', price: value })
+    setOrder({ stage: 'paying' })
+    try {
+      const link = await member.checkout(requested, 'pay', method.type, controller.signal).catch(() => undefined)
+      if (controller.signal.aborted) return
+      if (!link) {
+        setOrder({ stage: 'unknown' })
+        return
+      }
+      window.open(link, '_blank', 'noopener,noreferrer')
+      setOrder({ stage: 'opened' })
+    } finally {
+      checkout.current = null
+    }
   }
   return (
     <div className={settings ? panel.form : css.plans}>
@@ -56,23 +89,31 @@ export function Recharge({ member, t, settings = false }: { member: Member; sett
               ? value.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }) : value}</button>
         ))}
       </div>
-      <div className={settings ? panel.fields : undefined}>
+      <div className={settings ? panel.fields : css.fields}>
         <label>{settings ? t(member.dollars ? 'usdAmount' : 'custom') : t('custom') + ' ≥ ' + plans.min}
           <input className={settings ? undefined : css.option} placeholder={'≥ ' + plans.min} disabled={locked} inputMode="numeric" value={amount}
             onChange={(event) => { choose(event.target.value) }} />
         </label>
-        {settings && <label>{t('method')}<output>{t('airwallex')}</output></label>}
+        <div className={settings ? panel.payable : css.payable}>
+          <span>{t('payable')}</span>
+          <strong>{quote === undefined ? '—' : t('currency') + ' ' + quote}</strong>
+        </div>
       </div>
       {settings && <small>{t('minimum')} {plans.min}</small>}
-      {'price' in order && <strong>{t('currency')} {order.price}</strong>}
-      {order.stage === 'failed' && <span role="alert">{t('failed')}</span>}
       {order.stage === 'unknown' && <span role="alert">{t('unknown')}</span>}
-      {order.stage === 'payment' && <a className={settings ? panel.submit : css.primary} href={order.link} target="_blank" rel="noopener noreferrer">{t('continue')}</a>}
-      {locked ? (order.stage === 'ordering' || order.stage === 'quoting') && <progress /> : (
-        <button className={settings ? panel.submit : css.primary} disabled={!valid} onClick={() => { void submit() }}>
-          {order.stage === 'quoted' ? t('pay') : t('quote')}
-        </button>
+      {order.stage === 'opened' && <span role="status">{t('opened')}</span>}
+      {order.stage !== 'unknown' && (
+        <div className={settings ? panel.methods : css.methods}>
+          {plans.methods.map(method => (
+            <button key={method.type} className={settings ? panel.submit : css.primary}
+              disabled={locked || order.stage === 'opened' || requested < 1 || requested < method.min}
+              onClick={() => { void submit(method) }}>
+              {method.type === 'airwallex' ? t('airwallex') : method.name} {t('payNow')}
+            </button>
+          ))}
+        </div>
       )}
+      {order.stage === 'paying' && <progress />}
     </div>
   )
 }

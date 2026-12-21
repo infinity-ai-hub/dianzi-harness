@@ -122,7 +122,8 @@ export function apply(ctx: ClientContext): void {
   const carrier = (globalThis as typeof globalThis & { dshDesktop?: { protocolVersion: number; updates?: DesktopUpdateBridge } }).dshDesktop
   const desktopUpdate = new DesktopUpdateSource(carrier?.protocolVersion === 1 ? carrier.updates : undefined)
   ctx.effect(() => () => { desktopUpdate.dispose() }, 'ui-settings-general: desktop update carrier')
-  const channelBridge = carrier?.protocolVersion === 1 ? carrier.updates?.channels : undefined
+  const showDesktopChannel = (globalThis as typeof globalThis & { dianziAccount?: unknown }).dianziAccount === undefined
+  const channelBridge = showDesktopChannel && carrier?.protocolVersion === 1 ? carrier.updates?.channels : undefined
   if (channelBridge !== undefined) {
     const desktopChannel = new DesktopChannelSource(channelBridge)
     channel = desktopChannel

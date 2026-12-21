@@ -1,10 +1,10 @@
 /** Desktop account state survives settings navigation and starts model sync at launch. */
-import { useEffect, useState, useSyncExternalStore } from 'react'
-import { IconCheckOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import type { SettingsSectionOwnerProps } from '@deepseek-ai/dsh-client-ui-settings/client'
+import { useSyncExternalStore } from 'react'
+import { IconCheckOutlineRegular, IconSettingsOutlineRegular, IconUserOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { SettingsLauncherOwnerProps, SettingsSectionOwnerProps } from '@deepseek-ai/dsh-client-ui-settings/client'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
-import { platform, restore, type Member } from './platform.ts'
-import { BrandMark, Usage } from './Brand.tsx'
+import { restore, type AccountCache, type Member } from './platform.ts'
+import { BrandMark } from './Brand.tsx'
 import { Recharge } from './Recharge.tsx'
 import css from './AccountSettings.module.css'
 
@@ -21,10 +21,14 @@ type State = {
  * @returns A root-scoped account store and its lifetime hooks.
  */
 export function desktopAccount(bridge: NonNullable<Window['dianziAccount']>) {
+  const refreshIntervalMs = 60_000
   let state: State = { busy: false, failed: false, model: 'sync' }
+  const cache: AccountCache = {}
   const listeners = new Set<() => void>()
   const controller = new AbortController()
   const { signal } = controller
+  let lastLoadedAt = 0
+  let refreshing = false
   function update(change: Partial<State>) {
     if (signal.aborted) return
     state = { ...state, ...change }
@@ -39,17 +43,46 @@ export function desktopAccount(bridge: NonNullable<Window['dianziAccount']>) {
       update({ model: typeof count === 'number' && Number.isSafeInteger(count) && count > 0 ? count : 'syncFailed' })
     }
   }
-  async function run(action: 'login' | 'register' | 'logout' | 'refresh') {
+  async function load(reportFailure: boolean) {
+    if (refreshing || state.busy || signal.aborted) return
+    refreshing = true
+    lastLoadedAt = Date.now()
+    try {
+      const result = await restore(signal, cache)
+      if (signal.aborted) return
+      if (result === 'unavailable') {
+        if (reportFailure) update({ failed: true })
+      } else if (result === 'anonymous') {
+        update({ member: undefined, model: 'sync', failed: false })
+      } else {
+        const changed = result.id !== state.member?.id
+        update({ member: result, failed: false })
+        if (changed) {
+          update({ model: 'sync' })
+          void sync()
+        }
+      }
+    } catch {
+      if (reportFailure) update({ failed: true })
+    } finally {
+      refreshing = false
+    }
+  }
+  async function run(action: 'login' | 'register' | 'logout') {
     if (state.busy || signal.aborted) return
     update({ busy: true, failed: false })
     try {
       if (action === 'logout') {
-        if (await state.member?.logout(signal)) update({ member: undefined, model: 'sync' })
-        else update({ failed: true })
+        if (await state.member?.logout(signal)) {
+          cache.userId = undefined
+          cache.plans = undefined
+          cache.plansRequest = undefined
+          update({ member: undefined, model: 'sync' })
+        } else update({ failed: true })
         return
       }
-      if (action !== 'refresh' && !await bridge(action)) return
-      const result = await restore(signal)
+      if (!await bridge(action)) return
+      const result = await restore(signal, cache)
       if (signal.aborted) return
       if (result === 'unavailable') update({ failed: true })
       else if (result === 'anonymous') update({ member: undefined, model: 'sync' })
@@ -67,50 +100,34 @@ export function desktopAccount(bridge: NonNullable<Window['dianziAccount']>) {
       update({ busy: false })
     }
   }
-  const refresh = () => { void run('refresh') }
+  const refresh = () => { void load(true) }
+  const refreshOnFocus = () => {
+    if (Date.now() - lastLoadedAt < refreshIntervalMs) return
+    void load(false)
+  }
   return {
     run, sync, refresh,
     read: () => state,
-    subscribe(listener: () => void) {
+    subscribe: (listener: () => void) => {
       listeners.add(listener)
       return () => { listeners.delete(listener) }
     },
-    start() {
+    start: () => {
       refresh()
-      window.addEventListener('focus', refresh, { signal })
+      window.addEventListener('focus', refreshOnFocus, { signal })
       return () => { controller.abort() }
     },
   }
 }
 
-function Orders({ member, t }: { member: Member } & Copy) {
-  const [rows, setRows] = useState<Awaited<ReturnType<Member['orders']>> | null>(null)
-  useEffect(() => {
-    const load = new AbortController()
-    void member.orders(load.signal).catch(() => undefined).then((value) => {
-      if (!load.signal.aborted) setRows(value)
-    })
-    return () => { load.abort() }
-  }, [member])
-  if (rows === null) return <progress />
-  if (!rows) return <span role="alert">{t('failed')}</span>
-  if (!rows.length) return <small>{t('noOrders')}</small>
-  return <div>{rows.map(row => <div key={row.id} className={css.row}>
-    <div>{row.id}<small>{row.date}</small></div>
-    <span>{row.price} · {row.status === 'success' || row.status === 'pending' || row.status === 'failed'
-      ? t(row.status === 'failed' ? 'paymentFailed' : row.status) : row.status}</span>
-  </div>)}</div>
-}
-
 /**
  * @param props Desktop operations, navigation and localized controls.
- * @returns Account overview, checkout, history and model access.
+ * @returns Account overview, checkout and model access.
  */
 export function AccountSettings(
-  { store, selectSection, t }: SettingsSectionOwnerProps & Copy & { store: ReturnType<typeof desktopAccount> },
+  { store, t }: SettingsSectionOwnerProps & Copy & { store: ReturnType<typeof desktopAccount> },
 ) {
   const { busy, failed, member, model } = useSyncExternalStore(store.subscribe, store.read)
-  const [history, setHistory] = useState<'orders' | 'usage'>()
   return <section className={css.section}>
     <h2>{t('account')}</h2>
     {failed && <div role="alert">{t('failed')} <button onClick={store.refresh}>{t('retry')}</button></div>}
@@ -119,15 +136,14 @@ export function AccountSettings(
         <div className={css.row}>
           <div className={css.identity}>
             <span className={css.initial}>{Array.from(member.name)[0]?.toUpperCase()}</span>
-            <div><strong>{member.name}</strong><small>{platform}</small></div>
+            <div><strong>{member.name}</strong>{member.email && <small>{member.email}</small>}</div>
           </div>
-          <button className={css.link} disabled={busy} onClick={() => { setHistory(undefined); void store.run('logout') }}>{t('disconnect')}</button>
+          <button className={css.link} disabled={busy} onClick={() => { void store.run('logout') }}>{t('logout')}</button>
         </div>
         <div className={css.row}>
           <div>
             <span className={css.label}>{t(member.dollars ? 'usdBalance' : 'balance')}</span>
             <div className={css.value}>{member.dollars ?? member.balance}</div>
-            <small>{t('credits')} {member.quota.toLocaleString()}</small>
           </div>
           <button disabled={busy} onClick={store.refresh}>{t('refresh')}</button>
         </div>
@@ -135,10 +151,7 @@ export function AccountSettings(
       <div className={css.card}>
         <div className={css.row}>
           <strong>{t('topup')}</strong>
-          <button className={css.link} aria-expanded={history === 'orders'}
-            onClick={() => { setHistory(history === 'orders' ? undefined : 'orders') }}>{t('orders')}</button>
         </div>
-        {history === 'orders' && <Orders member={member} t={t} />}
         <Recharge key={member.id} member={member} t={t} settings />
       </div>
       <div className={css.card}>
@@ -158,16 +171,52 @@ export function AccountSettings(
         </div>
         <small>{t('modelHint')}</small>
       </div>
-      {history === 'usage' && <div className={css.card}><Usage member={member} t={t} /></div>}
     </> : <div className={css.card}>
       <div className={css.identity}><BrandMark size={36} /><div><strong>{t('name')}</strong><small>{t('access')}</small></div></div>
       <div className={css.identity}>{(['login', 'register'] as const).map(action =>
         <button key={action} disabled={busy} onClick={() => { void store.run(action) }}>{t(action)}</button>)}</div>
     </div>}
-    <div className={css.row}>
-      {member && <button className={css.link} aria-expanded={history === 'usage'}
-        onClick={() => { setHistory(history === 'usage' ? undefined : 'usage') }}>{t('usage')}</button>}
-      {selectSection && <button className={css.link} onClick={() => { selectSection('models') }}>{t('ownApi')}</button>}
-    </div>
   </section>
+}
+
+/**
+ * Sidebar-bottom account and settings launcher for Dianzi Desktop.
+ * @param props - Launcher geometry, settings opener, locale translator, and shared desktop account store.
+ * @returns Compact account status trigger with direct settings access.
+ */
+export function DesktopLauncher(
+  { wide, settingsOpen, openSettings, store, t }: SettingsLauncherOwnerProps & Copy & { store: ReturnType<typeof desktopAccount> },
+) {
+  const { busy, member } = useSyncExternalStore(store.subscribe, store.read)
+  const label = member?.name ?? [t('login'), t('register')].join(' / ')
+  const subtitle = member ? (member.dollars ?? `${t('balance')} ${member.balance}`) : t('account')
+  return <div className={css.launcher} data-wide={wide}>
+    <button
+      type="button"
+      className={css.launcherBtn}
+      disabled={busy}
+      aria-label={member ? `${label} · ${subtitle}` : label}
+      onClick={() => {
+        if (member) openSettings('account')
+        else void store.run('login')
+      }}
+    >
+      <span className={css.launcherAvatar}>
+        {member ? Array.from(member.name)[0]?.toUpperCase() : <IconUserOutlineRegular size={16} />}
+      </span>
+      {wide && <span className={css.launcherInfo}>
+        <strong>{label}</strong>
+        <span className={css.launcherBalance}>{subtitle}</span>
+      </span>}
+    </button>
+    {wide && <button
+      type="button"
+      className={css.launcherGear}
+      aria-label={t('account')}
+      aria-expanded={settingsOpen}
+      onClick={() => { openSettings() }}
+    >
+      <IconSettingsOutlineRegular size={16} />
+    </button>}
+  </div>
 }

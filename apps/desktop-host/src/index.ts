@@ -135,6 +135,27 @@ async function main(): Promise<void> {
       })().catch((error: unknown) => { console.error(error) })
       return
     }
+    if (message.type === 'set-default-model') {
+      if (!('requestId' in message) || !Number.isSafeInteger(message.requestId)
+        || !('provider' in message) || typeof message.provider !== 'string' || message.provider === ''
+        || !('model' in message) || typeof message.model !== 'string' || message.model === '') return
+      const { requestId, provider, model } = message
+      void (async () => {
+        try {
+          if (stopping !== undefined) throw new Error('Host stopping')
+          const { ctx } = await application
+          const defaultModel = (ctx as {
+            get(name: string): { saveSelection(next: { provider: string; model: string }): Promise<void> } | undefined
+          }).get('agentDefaultModel')
+          if (defaultModel === undefined) throw new Error('Default model service unavailable')
+          await defaultModel.saveSelection({ provider, model })
+          await send({ type: 'set-default-model', requestId, ok: true })
+        } catch (error) {
+          await send({ type: 'set-default-model', requestId, ok: false, error: error instanceof Error ? error.message : String(error) })
+        }
+      })().catch((error: unknown) => { console.error(error) })
+      return
+    }
     if (message.type !== 'update-tasks' || !('requestId' in message) || !Number.isSafeInteger(message.requestId)
       || !('action' in message) || !['inspect', 'lock', 'unlock'].includes(String(message.action))) return
     void (async () => {

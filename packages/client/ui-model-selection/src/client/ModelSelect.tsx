@@ -45,7 +45,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-responsive/client'
 import type { ModelLabelOwner, ModelMenuControls, ModelMenuPaneRef, ModelSelectInjected } from './slots.ts'
 import css from './ModelSelect.module.css'
 import { TextSearchIndex } from '@deepseek-ai/dsh-util-text-search'
-import { orderModelProviders } from './provider-order.ts'
+import { isDianziOnlyGroups, orderModelProviders } from './provider-order.ts'
 
 /** Which pane the dropdown shows: the root menu, one drilled-in list, or a plugin-owned detail pane. */
 type Pane =
@@ -635,48 +635,50 @@ export function ModelSelect(
                 aria-label={t('menu.model')}
                 hidden={filteredGroups.length === 0}
               >
-                {filteredGroups.map((group) => {
-                  return (
-                    <MenuGroup key={group.id} label={group.provider.name}>
-                      {group.models.map((model) => {
-                        const index = modelIndex++
-                        const selected = state.current?.provider === group.id && state.current.model === model.id
-                        return (
-                          <button
-                            ref={itemRef()}
-                            type="button"
-                            role="menuitemradio"
-                            aria-checked={selected}
-                            id={`${id}-model-${index}`}
-                            tabIndex={showSearch ? -1 : 0}
-                            onFocus={() => { setHighlightedIndex(index) }}
-                            data-highlighted={index === activeModelIndex ? '' : undefined}
-                            className={clsx(
-                              css.option, css.modelOption, selected && css.selected, index === activeModelIndex && css.optionActive,
-                            )}
-                            onMouseMove={busy || index === activeModelIndex ? undefined : () => {
-                              if (showSearch) setHighlightedIndex(index)
-                              else itemRefs.current[index]?.focus()
-                            }}
-                            key={model.id}
-                            title={model.name}
-                            disabled={busy}
-                            onClick={() => { choose({ provider: group.id, model: model.id }) }}
-                          >
-                            <span className={css.optionCopy}>
-                              <span className={css.modelName}>{renderModelLabel(group.provider, model, 'option', selected)}</span>
-                            </span>
-                            <span className={css.check}>
-                              {pending?.provider === group.id && pending.model === model.id
-                                ? <StateDot state="ongoing" />
-                                : selected ? <IconCheckOutlineRegular /> : null}
-                            </span>
-                          </button>
-                        )
-                      })}
-                    </MenuGroup>
-                  )
-                })}
+                {(() => {
+                  const flat = isDianziOnlyGroups(filteredGroups)
+                  return filteredGroups.map((group) => {
+                    const buttons = group.models.map((model) => {
+                      const index = modelIndex++
+                      const selected = state.current?.provider === group.id && state.current.model === model.id
+                      return (
+                        <button
+                          ref={itemRef()}
+                          type="button"
+                          role="menuitemradio"
+                          aria-checked={selected}
+                          id={`${id}-model-${index}`}
+                          tabIndex={showSearch ? -1 : 0}
+                          onFocus={() => { setHighlightedIndex(index) }}
+                          data-highlighted={index === activeModelIndex ? '' : undefined}
+                          className={clsx(
+                            css.option, css.modelOption, selected && css.selected, index === activeModelIndex && css.optionActive,
+                          )}
+                          onMouseMove={busy || index === activeModelIndex ? undefined : () => {
+                            if (showSearch) setHighlightedIndex(index)
+                            else itemRefs.current[index]?.focus()
+                          }}
+                          key={model.id}
+                          title={model.name}
+                          disabled={busy}
+                          onClick={() => { choose({ provider: group.id, model: model.id }) }}
+                        >
+                          <span className={css.optionCopy}>
+                            <span className={css.modelName}>{renderModelLabel(group.provider, model, 'option', selected)}</span>
+                          </span>
+                          <span className={css.check}>
+                            {pending?.provider === group.id && pending.model === model.id
+                              ? <StateDot state="ongoing" />
+                              : selected ? <IconCheckOutlineRegular /> : null}
+                          </span>
+                        </button>
+                      )
+                    })
+                    return flat
+                      ? <div key={group.id}>{buttons}</div>
+                      : <MenuGroup key={group.id} label={group.provider.name}>{buttons}</MenuGroup>
+                  })
+                })()}
               </div>
               {state.status === 'ready' && filteredGroups.length === 0 && (
                 <div className={css.empty} role="status">{t(choices.length === 0 ? 'empty.models' : 'search.empty')}</div>

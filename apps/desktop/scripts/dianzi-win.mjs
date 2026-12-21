@@ -1,0 +1,21 @@
+/** Windows NSIS build configuration for Dianzi Desktop. */
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { createElectronBuilderConfig } from './electron-builder-config.mjs'
+
+const config = createElectronBuilderConfig(process.env, 'win32', process.env.DSH_DESKTOP_TARGET_ARCH ?? 'x64')
+const root = join(import.meta.dirname, '..')
+const dianziVersion = process.env.DSH_DIANZI_VERSION?.trim()
+  || JSON.parse(readFileSync(join(root, 'dianzi-version.json'), 'utf8')).version
+const productName = process.env.DSH_DIANZI_PRODUCT_NAME?.trim() || '点子开工'
+const artifactPrefix = process.env.DSH_DIANZI_ARTIFACT_PREFIX?.trim() || 'dianzi-harness'
+config.productName = productName
+config.extraMetadata.productName = productName
+config.extraMetadata.version = dianziVersion
+config.artifactName = `${artifactPrefix}-\${version}-\${os}-\${arch}.\${ext}`
+config.win.icon = join(root, 'resources/dianzi.png')
+config.directories.output = join(root, '.desktop-build/dianzi-win')
+const icon = config.extraResources.find(resource => resource.to === 'icon.png')
+if (!icon) throw new Error('Missing desktop icon resource')
+icon.from = join(root, 'resources/dianzi.png')
+export default config

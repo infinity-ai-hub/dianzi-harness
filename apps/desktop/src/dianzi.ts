@@ -1,6 +1,6 @@
 /** Desktop account commands using system-browser PKCE sign-in and a loopback callback. */
 import type { dianziModels } from './dianzi-models.ts'
-import { app, dialog, ipcMain, safeStorage, shell, type BrowserWindow, type IpcMainInvokeEvent } from 'electron'
+import { app, ipcMain, safeStorage, shell, type BrowserWindow, type IpcMainInvokeEvent } from 'electron'
 import { createHash, randomBytes } from 'node:crypto'
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
@@ -275,7 +275,7 @@ export function installDianzi(
     })
   }
 
-  ipcMain.handle('dianzi:account', async (event, action: unknown, amount: unknown) => {
+  ipcMain.handle('dianzi:account', async (event, action: unknown, amount: unknown, method: unknown) => {
     const owner = authorize(event)
     if (signingOut) return
     if (action === 'login' || action === 'register') return authenticate(owner, action)
@@ -285,7 +285,9 @@ export function installDianzi(
       const data = (await response.json())?.data
       return { quota_per_unit: data?.quota_per_unit, quota_display_type: data?.quota_display_type }
     }
-    if ((action === 'overview' || action === 'models') && (!session || session.owner !== owner || session.expires * 1000 <= Date.now() + 30000)) {
+    const refreshable = action === 'overview' || action === 'models' || action === 'orders'
+      || action === 'usage' || action === 'plans' || action === 'amount' || action === 'pay'
+    if (refreshable && (!session || session.owner !== owner || session.expires * 1000 <= Date.now() + 30000)) {
       if (owner.isDestroyed()) return
       restoring ??= restoreFromRefresh(owner).finally(() => { restoring = undefined })
       if (!await restoring) return null
@@ -298,19 +300,7 @@ export function installDianzi(
     switch (action) {
       case 'models': {
         const active = () => !signingOut && session === current && !owner.isDestroyed()
-        return backend?.()?.sync(platform, current.token, async (operation) => {
-          if (!active()) return false
-          const choice = await dialog.showMessageBox(owner, operation === 'repair' ? {
-            message: '切换到自动分组？',
-            detail: '专用令牌 dianzi-harness 的默认分组没有可用模型。自动分组将允许该令牌调用账号可用的更多模型，模型调用按实际用量计费。',
-            buttons: ['切换并同步', '取消'], cancelId: 1, defaultId: 0,
-          } : {
-            message: '启用点子开工模型？',
-            detail: '将在账号中创建自动分组的专用令牌 dianzi-harness，并保存到本机凭据库。令牌长期有效，不单独限制额度，调用模型会消耗账号算力。可在平台令牌管理中撤销。',
-            buttons: ['启用模型', '暂不启用'], cancelId: 1, defaultId: 0,
-          })
-          return active() && choice.response === 0
-        }, active)
+        return backend?.()?.sync(platform, current.token, active)
       }
       case 'overview':
         url = platform + '/api/user/self'
@@ -342,13 +332,16 @@ export function installDianzi(
         url = platform + '/api/user/topup/info'
         break
       case 'amount':
-      case 'pay':
+      case 'pay': {
         if (typeof amount !== 'number' || !Number.isSafeInteger(amount) || amount < 1) return
-        url = platform + '/api/user/airwallex/' + action
+        const route = method === 'airwallex' ? 'airwallex' : method === 'waffo_pancake' ? 'waffo-pancake' : undefined
+        if (!route) return
+        url = platform + '/api/user/' + route + '/' + action
         headers['Content-Type'] = 'application/json'
         init.method = 'POST'
-        init.body = JSON.stringify(action === 'pay' ? { amount, payment_method: 'airwallex' } : { amount })
+        init.body = JSON.stringify(action === 'pay' && method === 'airwallex' ? { amount, payment_method: 'airwallex' } : { amount })
         break
+      }
       default: return
     }
     const res = await fetch(url, init)
