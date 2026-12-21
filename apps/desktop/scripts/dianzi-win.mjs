@@ -3,7 +3,13 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createElectronBuilderConfig } from './electron-builder-config.mjs'
 
-const config = createElectronBuilderConfig(process.env, 'win32', process.env.DSH_DESKTOP_TARGET_ARCH ?? 'x64')
+const builderEnv = {
+  ...process.env,
+  DSH_DESKTOP_AUTO_UPDATE_ENV: process.env.DSH_DESKTOP_AUTO_UPDATE_ENV || 'production',
+  DSH_DESKTOP_MANDATORY_UPDATE_PROD_ORIGIN: process.env.DSH_DESKTOP_MANDATORY_UPDATE_PROD_ORIGIN || 'https://harness-desktop.dzfile.com',
+}
+const config = createElectronBuilderConfig(builderEnv, 'win32', process.env.DSH_DESKTOP_TARGET_ARCH ?? 'x64')
+delete config.extraMetadata.dshMandatoryUpdatePolicy
 const root = join(import.meta.dirname, '..')
 const dianziVersion = process.env.DSH_DIANZI_VERSION?.trim()
   || JSON.parse(readFileSync(join(root, 'dianzi-version.json'), 'utf8')).version

@@ -146,6 +146,17 @@ jobs:
       - name: Build workspace artifacts
         run: pnpm run build:artifacts
 
+      - name: Write temporary unsigned Windows packaging settings
+        if: matrix.target == 'win32-x64'
+        shell: bash
+        run: |
+          cat <<EOF > apps/desktop/.env.windows
+          DSH_DESKTOP_APP_ID=${DSH_DESKTOP_APP_ID}
+          DSH_DESKTOP_AUTO_UPDATE_ENV=production
+          DSH_DESKTOP_MANDATORY_UPDATE_PROD_ORIGIN=https://harness-desktop.dzfile.com
+          DSH_DESKTOP_WINDOWS_COMPRESSION_LEVEL=3
+          EOF
+
       - name: Prepare desktop runtime
         run: pnpm --filter @deepseek-ai/dsh-desktop run ${{ matrix.prepare_script }} -- --dir
 
@@ -177,6 +188,9 @@ jobs:
     name: Publish Release
     needs: [meta, build]
     runs-on: ubuntu-latest
+    outputs:
+      release_url: ${{ steps.release.outputs.url }}
+      r2_manifest_url: ${{ steps.r2.outputs.manifest_url }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -193,6 +207,7 @@ jobs:
           path: dist-artifacts
 
       - name: Create or update GitHub Release
+        id: release
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -220,8 +235,11 @@ jobs:
             fi
             gh "${args[@]}"
           fi
+          release_url="$(gh release view "$TAG" --json url --jq .url)"
+          echo "url=${release_url}" >> "$GITHUB_OUTPUT"
 
       - name: Upload production installers to Cloudflare R2
+        id: r2
         if: needs.meta.outputs.upload_r2 == 'true'
         shell: bash
         env:
@@ -244,3 +262,57 @@ jobs:
               --target "$target" \
               --notes "$NOTES"
           done
+          echo "manifest_url=https://harness-desktop.dzfile.com/releases/latest.json" >> "$GITHUB_OUTPUT"
+
+  notify:
+    name: Notify Release Result
+    if: ${{ always() }}
+    needs: [meta, build, publish]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Build notification details
+        id: info
+        shell: bash
+        env:
+          BUILD_RESULT: ${{ needs.build.result }}
+          PUBLISH_RESULT: ${{ needs.publish.result }}
+          PRODUCT_NAME: ${{ needs.meta.outputs.product_name }}
+          VERSION: ${{ needs.meta.outputs.build_version }}
+          CHANNEL: ${{ needs.meta.outputs.channel }}
+          UPLOAD_R2: ${{ needs.meta.outputs.upload_r2 }}
+          RELEASE_URL: ${{ needs.publish.outputs.release_url }}
+          R2_MANIFEST_URL: ${{ needs.publish.outputs.r2_manifest_url }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ "$BUILD_RESULT" = "success" ] && [ "$PUBLISH_RESULT" = "success" ]; then
+            deploy_success="true"
+            lines=(
+              "应用：${PRODUCT_NAME} v${VERSION}（${CHANNEL}）"
+              "平台：macOS (arm64) + Windows (x64)"
+              "Release：${RELEASE_URL}"
+            )
+            if [ "$UPLOAD_R2" = "true" ] && [ -n "$R2_MANIFEST_URL" ]; then
+              lines+=("R2 清单：${R2_MANIFEST_URL}")
+            fi
+          else
+            deploy_success="false"
+            lines=(
+              "应用：${PRODUCT_NAME} v${VERSION}（${CHANNEL}）"
+              "状态：build=${BUILD_RESULT}, publish=${PUBLISH_RESULT}"
+              "日志：${RUN_URL}"
+            )
+          fi
+          {
+            echo "deploy_success=${deploy_success}"
+            echo "add_info<<EOF"
+            printf '%s\n' "${lines[@]}"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Send WeChat Group Notify
+        uses: infinity-public/action-weixin-notify@v1
+        with:
+          notify-url: ${{ secrets.NOTIFY_URL }}
+          notify-project: 'dianzi-harness'
+          deploy-success: ${{ steps.info.outputs.deploy_success }}
+          add-info: ${{ steps.info.outputs.add_info }}
