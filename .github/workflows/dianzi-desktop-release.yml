@@ -34,6 +34,7 @@ jobs:
       release_name: ${{ steps.resolve.outputs.release_name }}
       prerelease: ${{ steps.resolve.outputs.prerelease }}
       upload_r2: ${{ steps.resolve.outputs.upload_r2 }}
+      dmg_format: ${{ steps.resolve.outputs.dmg_format }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -77,6 +78,7 @@ jobs:
                 release_name: `点子开工 v${buildVersion}`,
                 prerelease: 'false',
                 upload_r2: 'true',
+                dmg_format: 'ULMO',
               }
             : {
                 channel: 'beta',
@@ -88,6 +90,7 @@ jobs:
                 release_name: `点子开工-Beta v${buildVersion}`,
                 prerelease: 'true',
                 upload_r2: 'false',
+                dmg_format: 'UDZO',
               }
 
           for (const [key, value] of Object.entries(outputs)) {
@@ -136,6 +139,7 @@ jobs:
       DSH_DESKTOP_BUILD_DIRTY: '0'
       DSH_DIANZI_PRODUCT_NAME: ${{ needs.meta.outputs.product_name }}
       DSH_DIANZI_ARTIFACT_PREFIX: ${{ needs.meta.outputs.artifact_prefix }}
+      DSH_DIANZI_DMG_FORMAT: ${{ needs.meta.outputs.dmg_format }}
     steps:
       - uses: actions/checkout@v7.0.1
 
