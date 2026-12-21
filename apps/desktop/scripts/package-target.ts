@@ -542,7 +542,7 @@ export async function packageTarget(
   }
   const prepareRuntime = () => executePreparation(
     ['run', 'prepare:runtime', ...(signPrimaryRuntime ? ['--defer-primary-runtime-smoke'] : [])], downloadEnv)
-  if (target.platform === 'win32') {
+  if (target.platform === 'win32' || target.platform === 'darwin') {
     const results = await Promise.allSettled([pack(), prepareRuntime()])
     for (const result of results) if (result.status === 'rejected') throw result.reason
   } else {
@@ -553,7 +553,7 @@ export async function packageTarget(
   await execute(['run', 'prepare:packages'], targetEnv)
   await execute(['run', 'prepare:dsh', ...(signPrimaryRuntime ? ['--defer-runtime-smoke'] : [])], downloadEnv)
   if (signPrimaryRuntime) await execute(['run', 'sign:primary-runtime', '--dsh'], electronBuilderEnv)
-  if (invocation.prepareOnly) return
+  if (invocation.prepareOnly || environment.DSH_DESKTOP_SKIP_BUILDER === '1') return
   const buildMacArtifact = (artifact: DesktopPrepackagedArtifact) => execute(
     desktopElectronBuilderArguments(target, false, artifact), artifact.format === 'zip'
       ? { ...electronBuilderEnv, ELECTRON_BUILDER_COMPRESSION_LEVEL: String(mac?.zipCompressionLevel) }

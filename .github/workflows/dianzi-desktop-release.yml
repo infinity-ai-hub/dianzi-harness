@@ -104,19 +104,27 @@ jobs:
       matrix:
         include:
           - target: darwin-arm64
+            build_target: mac-arm64
             os: macos-15
             prepare_script: package:mac:arm64:unsigned
             builder_config: scripts/dianzi-mac.mjs
             builder_args: --mac --arm64 --publish never
             output_dir: apps/desktop/.desktop-build/dianzi-local
             ext: dmg
+            electron_cache: |
+              ~/Library/Caches/electron
+              ~/Library/Caches/electron-builder
           - target: win32-x64
+            build_target: win-x64
             os: windows-2022
             prepare_script: package:win:x64:unsigned
             builder_config: scripts/dianzi-win.mjs
             builder_args: --win --x64 --publish never
             output_dir: apps/desktop/.desktop-build/dianzi-win
             ext: exe
+            electron_cache: |
+              ~/AppData/Local/electron/Cache
+              ~/AppData/Local/electron-builder/Cache
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     env:
@@ -140,11 +148,18 @@ jobs:
           node-version: '^24.22.3'
           cache: 'pnpm'
 
+      - name: Cache Electron and electron-builder downloads
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ matrix.electron_cache }}
+            apps/desktop/.desktop-build/targets/${{ matrix.build_target }}/electron
+          key: electron-v1-${{ matrix.target }}-${{ hashFiles('apps/desktop/package.json') }}
+          restore-keys: |
+            electron-v1-${{ matrix.target }}-
+
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
-
-      - name: Build workspace artifacts
-        run: pnpm run build:artifacts
 
       - name: Write temporary unsigned Windows packaging settings
         if: matrix.target == 'win32-x64'
@@ -157,8 +172,10 @@ jobs:
           DSH_DESKTOP_WINDOWS_COMPRESSION_LEVEL=3
           EOF
 
-      - name: Prepare desktop runtime
-        run: pnpm --filter @deepseek-ai/dsh-desktop run ${{ matrix.prepare_script }} -- --dir
+      - name: Build and prepare desktop runtime
+        env:
+          DSH_DESKTOP_SKIP_BUILDER: '1'
+        run: pnpm --filter @deepseek-ai/dsh-desktop run ${{ matrix.prepare_script }}
 
       - name: Package Dianzi Desktop installer
         working-directory: apps/desktop

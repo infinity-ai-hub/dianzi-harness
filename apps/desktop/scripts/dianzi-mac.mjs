@@ -15,6 +15,7 @@ config.extraMetadata.version = dianziVersion
 config.artifactName = `${artifactPrefix}-\${version}-\${os}-\${arch}.\${ext}`
 config.mac.icon = join(root, 'resources/dianzi.icns')
 config.mac.extendInfo.NSMicrophoneUsageDescription = `${productName}使用麦克风将语音转为输入框中的文字。`
+config.dmg.format = process.env.DSH_DIANZI_DMG_FORMAT?.trim() || 'UDZO'
 config.directories.output = join(root, '.desktop-build/dianzi-local')
 const icon = config.extraResources.find(resource => resource.to === 'icon.png')
 if (!icon) throw new Error('Missing desktop icon resource')
