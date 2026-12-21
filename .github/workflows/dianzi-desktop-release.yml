@@ -1,0 +1,246 @@
+name: Dianzi Desktop Release
+
+on:
+  push:
+    branches:
+      - beta
+      - master
+  workflow_dispatch:
+    inputs:
+      release_notes:
+        description: '可选：本次发布说明（留空则自动生成变更记录）'
+        type: string
+        default: ''
+        required: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: dianzi-desktop-release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  meta:
+    name: Resolve Release Metadata
+    runs-on: ubuntu-latest
+    outputs:
+      channel: ${{ steps.resolve.outputs.channel }}
+      product_name: ${{ steps.resolve.outputs.product_name }}
+      app_id: ${{ steps.resolve.outputs.app_id }}
+      artifact_prefix: ${{ steps.resolve.outputs.artifact_prefix }}
+      build_version: ${{ steps.resolve.outputs.build_version }}
+      release_tag: ${{ steps.resolve.outputs.release_tag }}
+      release_name: ${{ steps.resolve.outputs.release_name }}
+      prerelease: ${{ steps.resolve.outputs.prerelease }}
+      upload_r2: ${{ steps.resolve.outputs.upload_r2 }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          sparse-checkout: |
+            apps/desktop/dianzi-version.json
+      - uses: actions/setup-node@v7.0.0
+        with:
+          node-version: '^24.22.3'
+      - name: Compute version and channel metadata
+        id: resolve
+        shell: bash
+        env:
+          REF_NAME: ${{ github.ref_name }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          node --input-type=module <<'EOF'
+          import { appendFileSync, readFileSync } from 'node:fs'
+
+          const versionFile = JSON.parse(readFileSync('apps/desktop/dianzi-version.json', 'utf8'))
+          const productVersion = String(versionFile.version).trim()
+          const isMaster = process.env.REF_NAME === 'master'
+          const date = new Date().toISOString().slice(0, 10).replaceAll('-', '')
+          const runNumber = process.env.RUN_NUMBER || '1'
+
+          let buildVersion = productVersion
+          if (!isMaster) {
+            const hasPrerelease = productVersion.includes('-')
+            buildVersion = hasPrerelease
+              ? `${productVersion}.${date}.${runNumber}`
+              : `${productVersion}-beta.${date}.${runNumber}`
+          }
+
+          const outputs = isMaster
+            ? {
+                channel: 'prod',
+                product_name: '点子开工',
+                app_id: 'com.dianzikaigong.harness',
+                artifact_prefix: 'dianzi-harness',
+                build_version: buildVersion,
+                release_tag: `v${buildVersion}`,
+                release_name: `点子开工 v${buildVersion}`,
+                prerelease: 'false',
+                upload_r2: 'true',
+              }
+            : {
+                channel: 'beta',
+                product_name: '点子开工-Beta',
+                app_id: 'com.dianzikaigong.harness.beta',
+                artifact_prefix: 'dianzi-harness-beta',
+                build_version: buildVersion,
+                release_tag: `beta-v${buildVersion}`,
+                release_name: `点子开工-Beta v${buildVersion}`,
+                prerelease: 'true',
+                upload_r2: 'false',
+              }
+
+          for (const [key, value] of Object.entries(outputs)) {
+            appendFileSync(process.env.GITHUB_OUTPUT, `${key}=${value}\n`)
+          }
+          console.log(JSON.stringify(outputs, null, 2))
+          EOF
+
+  build:
+    name: Build (${{ matrix.target }})
+    needs: meta
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: darwin-arm64
+            os: macos-15
+            prepare_script: package:mac:arm64:unsigned
+            builder_config: scripts/dianzi-mac.mjs
+            builder_args: --mac --arm64 --publish never
+            output_dir: apps/desktop/.desktop-build/dianzi-local
+            ext: dmg
+          - target: win32-x64
+            os: windows-2022
+            prepare_script: package:win:x64:unsigned
+            builder_config: scripts/dianzi-win.mjs
+            builder_args: --win --x64 --publish never
+            output_dir: apps/desktop/.desktop-build/dianzi-win
+            ext: exe
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    env:
+      DSH_TELEMETRY_DISABLED: '1'
+      DSH_DESKTOP_UNSIGNED: '1'
+      DSH_DESKTOP_APP_ID: ${{ needs.meta.outputs.app_id }}
+      DSH_DIANZI_VERSION: ${{ needs.meta.outputs.build_version }}
+      DSH_DESKTOP_BUILD_COMMIT: ${{ github.sha }}
+      DSH_DESKTOP_BUILD_DIRTY: '0'
+      DSH_DIANZI_PRODUCT_NAME: ${{ needs.meta.outputs.product_name }}
+      DSH_DIANZI_ARTIFACT_PREFIX: ${{ needs.meta.outputs.artifact_prefix }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: pnpm/action-setup@v5.0.0
+        with:
+          dest: ${{ runner.temp }}/setup-pnpm-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - uses: actions/setup-node@v7.0.0
+        with:
+          node-version: '^24.22.3'
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build workspace artifacts
+        run: pnpm run build:artifacts
+
+      - name: Prepare desktop runtime
+        run: pnpm --filter @deepseek-ai/dsh-desktop run ${{ matrix.prepare_script }} -- --dir
+
+      - name: Package Dianzi Desktop installer
+        working-directory: apps/desktop
+        run: pnpm exec electron-builder --config ${{ matrix.builder_config }} ${{ matrix.builder_args }}
+
+      - name: Locate packaged installer
+        id: artifact
+        shell: bash
+        run: |
+          file="$(find "${{ matrix.output_dir }}" -maxdepth 1 -type f -name "*.${{ matrix.ext }}" | head -n 1)"
+          if [ -z "$file" ]; then
+            echo "Expected *.${{ matrix.ext }} in ${{ matrix.output_dir }}" >&2
+            ls -la "${{ matrix.output_dir }}" >&2 || true
+            exit 1
+          fi
+          echo "path=$file" >> "$GITHUB_OUTPUT"
+          echo "Built installer: $file"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-${{ matrix.target }}
+          path: ${{ steps.artifact.outputs.path }}
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Publish Release
+    needs: [meta, build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          sparse-checkout: |
+            apps/desktop/scripts/dianzi-r2-upload.mjs
+
+      - uses: actions/setup-node@v7.0.0
+        with:
+          node-version: '^24.22.3'
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: installer-*
+          path: dist-artifacts
+
+      - name: Create or update GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.meta.outputs.release_tag }}
+          TITLE: ${{ needs.meta.outputs.release_name }}
+          PRERELEASE: ${{ needs.meta.outputs.prerelease }}
+          NOTES: ${{ inputs.release_notes }}
+        run: |
+          mapfile -t files < <(find dist-artifacts -type f \( -name "*.dmg" -o -name "*.exe" \) | sort)
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "No installer artifacts found to publish" >&2
+            exit 1
+          fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${files[@]}" --clobber
+          else
+            args=(release create "$TAG" "${files[@]}" --title "$TITLE" --target "${{ github.sha }}")
+            if [ "$PRERELEASE" = "true" ]; then
+              args+=(--prerelease)
+            fi
+            if [ -n "$NOTES" ]; then
+              args+=(--notes "$NOTES")
+            else
+              args+=(--generate-notes)
+            fi
+            gh "${args[@]}"
+          fi
+
+      - name: Upload production installers to Cloudflare R2
+        if: needs.meta.outputs.upload_r2 == 'true'
+        shell: bash
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          VERSION: ${{ needs.meta.outputs.build_version }}
+          NOTES: ${{ inputs.release_notes }}
+        run: |
+          for target in darwin-arm64 win32-x64; do
+            file="$(find "dist-artifacts/installer-${target}" -maxdepth 1 -type f | head -n 1)"
+            if [ -z "$file" ]; then
+              echo "Missing artifact for ${target}" >&2
+              exit 1
+            fi
+            node apps/desktop/scripts/dianzi-r2-upload.mjs \
+              --file "$file" \
+              --version "$VERSION" \
+              --target "$target" \
+              --notes "$NOTES"
+          done

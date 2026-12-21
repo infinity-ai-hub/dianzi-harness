@@ -1,7 +1,9 @@
 /** Electron shell: desktop project ownership, custom protocol, windows, and lifecycle. */
 
 import { installDianzi } from './dianzi.ts'
+import { checkDianziUpdate } from './dianzi-update.ts'
 import { installFileActions } from './file-actions.ts'
+import { existsSync } from 'node:fs'
 import { configurationFailure, channelSaveFailure, configurationMessage } from './update-configuration.ts'
 import type { DesktopChannelState, DesktopChannelChangeResult } from '@deepseek-ai/dsh-client-ui-settings-general/types'
 import { DesktopUpdateSettings, type DesktopUpdateConfigVersion } from './update-settings.ts'
@@ -1133,10 +1135,77 @@ async function main(): Promise<void> {
     return configurationPrompt
   }
 
+  const hasPackagedUpdateSource = (): boolean => app.isPackaged && existsSync(join(process.resourcesPath, 'app-update.yml'))
+  let lastExternalCheckAt = 0
+  let externalBackgroundCheck: Promise<void> | undefined
+  const checkExternalDianziUpdate = (manual: boolean): Promise<void> => {
+    if (!manual) {
+      const now = Date.now()
+      if (externalBackgroundCheck !== undefined || now - lastExternalCheckAt < 600_000) return Promise.resolve()
+      lastExternalCheckAt = now
+      externalBackgroundCheck = checkDianziUpdate({ currentVersion: app.getVersion() })
+        .then((result) => {
+          if (quitting) return
+          publishUpdate(result.kind === 'available' ? { phase: 'available', version: result.release.version } : { phase: 'idle' })
+        })
+        .catch(() => {
+          // Unsigned/local builds stay quiet when the R2 manifest is absent or offline during background checks.
+        })
+        .finally(() => { externalBackgroundCheck = undefined })
+      return externalBackgroundCheck
+    }
+    promptOperation ??= Promise.resolve().then(async () => {
+      const controller = new AbortController()
+      ordinaryDialogs.add(controller)
+      const parent = currentDialogWindow()
+      const progress = parent === undefined ? Promise.resolve() : updateDialog.show(parent, {
+        type: 'info', title: locale.messages.updateCheckTitle,
+        message: locale.messages.updateChecking, buttons: [locale.messages.later], cancelId: 0, signal: controller.signal,
+      })
+      try {
+        lastExternalCheckAt = Date.now()
+        const result = await checkDianziUpdate({ currentVersion: app.getVersion() })
+        controller.abort()
+        await progress
+        if (result.kind === 'current') {
+          publishUpdate({ phase: 'idle' })
+          await ordinaryMessageBox({
+            type: 'info', title: locale.messages.updateCheckTitle,
+            message: locale.messages.updateCurrent,
+            detail: formatDesktopMessage(locale.messages.updateCurrentDetail, { version: app.getVersion() }),
+          })
+          return
+        }
+        publishUpdate({ phase: 'available', version: result.release.version })
+        const choice = await ordinaryMessageBox({
+          type: 'info', title: locale.messages.updateCheckTitle,
+          message: formatDesktopMessage(locale.messages.updateAvailable, { version: result.release.version }),
+          detail: result.release.notes === '' ? locale.messages.updateDetail : result.release.notes,
+          buttons: [locale.messages.updateDownload, locale.messages.updateLater],
+          defaultId: 0, cancelId: 1,
+        })
+        if (choice.response === 0) {
+          await shell.openExternal(result.release.downloadUrl)
+        }
+      } finally {
+        controller.abort()
+        ordinaryDialogs.delete(controller)
+        await progress
+      }
+    }).catch((error: unknown) => showUpdateFailure({
+      phase: 'error', failedOperation: 'check',
+      message: desktopErrorState(error).message,
+    })).finally(() => { promptOperation = undefined })
+    return promptOperation
+  }
+
   let promptOperation: Promise<void> | undefined
   let policyAuthenticationQueued = false
   /** Present check results only while their captured channel revision remains current. */
   const openUpdatePrompt = (manual = false): Promise<void> => {
+    if (!hasPackagedUpdateSource()) {
+      return checkExternalDianziUpdate(true)
+    }
     if (channelState?.error !== undefined) {
       return showConfigurationError()
     }
@@ -1276,8 +1345,13 @@ async function main(): Promise<void> {
   }
 
   const automaticCheck = (): void => {
-    if (!quitting) void mandatoryPolicy?.check('foreground-or-resume').catch((error: unknown) => { console.error(error) })
-    if (!quitting) void updateSchedule.check().catch((error: unknown) => { console.error(error) })
+    if (quitting) return
+    if (!hasPackagedUpdateSource()) {
+      void checkExternalDianziUpdate(false)
+      return
+    }
+    void mandatoryPolicy?.check('foreground-or-resume').catch((error: unknown) => { console.error(error) })
+    void updateSchedule.check().catch((error: unknown) => { console.error(error) })
   }
   powerMonitor.on('resume', automaticCheck)
   app.on('will-quit', () => {

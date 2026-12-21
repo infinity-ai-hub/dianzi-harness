@@ -16,6 +16,7 @@
 
 - id: system-prompt
   config:
+    harnessName: DianZi Harness
     personaPrefix: >-
       You are a coding agent powered by the {{model}} model.
 
@@ -235,6 +236,8 @@
     # also drops the two value lines.
     - id: harness-dev-context
       name: '@deepseek-ai/dsh-harness-dev-context'
+      config:
+        harnessName: DianZi Harness
 
     # The plugin-events stream, always mounted: it delivers graph changes,
     # synced configuration, and rebuilt bundles (the last only while a rebuild

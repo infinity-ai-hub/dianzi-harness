@@ -277,6 +277,15 @@ describe('SystemPrompt', () => {
       expect(renderPrompt(assembly)).toBe('You are a helpful software engineer assistant.')
     })
 
+    it('uses a configured harnessName in the harness:identity section', async () => {
+      const ctx = new Context()
+      await ctx.plugin(PersistedSessionDataService)
+      await ctx.plugin(SessionProjectionRegistry)
+      await ctx.plugin(SystemPrompt, { harnessName: 'DianZi Harness' })
+
+      expect(renderPrompt(await ctx.systemPrompt.assemble())).toBe('You are an AI agent powered by DianZi Harness.')
+    })
+
     it('can suppress runtime context without evaluating providers or accepting waterfall additions', async () => {
       const ctx = new Context()
       await ctx.plugin(PersistedSessionDataService)

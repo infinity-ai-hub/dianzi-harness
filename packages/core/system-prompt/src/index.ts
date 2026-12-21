@@ -316,8 +316,10 @@ function compareToolNames(a: ToolSchema, b: ToolSchema): number {
 
 /** Plugin config: the deployment-authored fragment of the system prompt (see {@link Config.personaPrefix} for its contract). */
 export interface Config {
-  /** Include the fixed DeepSeek Harness identity before the deployment persona (default true). */
+  /** Include the fixed harness identity before the deployment persona (default true). */
   includeHarnessIdentity?: boolean
+  /** Product name rendered in the `harness:identity` opening section (default `'DeepSeek Harness'`). */
+  harnessName?: string
   /** Include optional runtime-context snapshots in model history (default true); required context remains. */
   includeRuntimeContext?: boolean
   /**
@@ -494,6 +496,7 @@ export class SystemPrompt extends Service {
   static inject = ['sessionProjections']
   static Config = z.object({
     includeHarnessIdentity: z.boolean().default(true),
+    harnessName: z.string().default('DeepSeek Harness'),
     includeRuntimeContext: z.boolean().default(true),
     personaPrefix: z.string().default('').volatile(),
     personaSuffix: z.string().default('').volatile(),
@@ -518,10 +521,11 @@ export class SystemPrompt extends Service {
     this.toolOrder = validateToolOrder(config.toolOrder)
     // Keep harness-owned openers independent of the selected loop plugin.
     if (config.includeHarnessIdentity ?? true) {
+      const harnessName = config.harnessName?.trim() || 'DeepSeek Harness'
       this.section({
         name: 'harness:identity',
         order: this.getSectionOrder('HARNESS_IDENTITY'),
-        text: 'You are an AI agent powered by DeepSeek Harness.',
+        text: `You are an AI agent powered by ${harnessName}.`,
       })
     }
     this.section({

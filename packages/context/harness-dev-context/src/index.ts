@@ -11,6 +11,7 @@
 
 import { fileURLToPath } from 'node:url'
 import type { Context } from '@deepseek-ai/cordis'
+import z from '@deepseek-ai/schemastery'
 import { z as zod } from 'zod'
 import type {} from '@deepseek-ai/dsh-agent'
 import type { TextBlock } from '@deepseek-ai/dsh-llm'
@@ -27,6 +28,17 @@ export const name = 'harness-dev-context'
 /** Prompt registries, the projection registry, and the Web GUI whose URL the model learns. */
 export const inject = ['systemPrompt', 'sessionProjections', 'webApp']
 
+/** Plugin configuration for naming the harness in model-facing context. */
+export interface Config {
+  /** Product name referenced in checkout and Web GUI context (default `'DeepSeek Harness'`). */
+  harnessName?: string
+}
+
+/** Runtime schema for the harness-dev-context plugin. */
+export const Config: z<Config> = z.object({
+  harnessName: z.string().default('DeepSeek Harness'),
+})
+
 /** This installation's root, four directories above this package's source or built entry. */
 const SOURCE_ROOT = fileURLToPath(new URL('../../../..', import.meta.url))
 
@@ -36,11 +48,7 @@ const HARNESS_SOURCE = 'harness:source'
 /** Prompt-section and runtime-context name for the Web GUI orientation and its URL. */
 const WEB_SURFACE = 'app:web-surface'
 
-const HARNESS_SOURCE_GUIDANCE = 'The checkout location and current working directory are separate values and may differ; '
-  + 'never infer the working directory from the checkout path. Use pwd to determine the current working directory. '
-  + 'Use this checkout only to inspect or extend DSH itself.'
-
-const HARNESS_SOURCE_PROMPT = `The runtime context names the DeepSeek Harness implementation checkout. ${HARNESS_SOURCE_GUIDANCE}`
+const DEFAULT_HARNESS_NAME = 'DeepSeek Harness'
 
 const WEB_SURFACE_GUIDANCE = 'When the user refers to "this page", "this GUI", or "this app" without naming another target, they mean this GUI. '
   + 'The browser provides no implicit DOM, route, or screenshot context. '
@@ -50,8 +58,6 @@ const WEB_SURFACE_GUIDANCE = 'When the user refers to "this page", "this GUI", o
   + 'Starting another server does not update this GUI. '
   + 'The apps/web Vite entry builds the shell but is not a standalone application because only dsh web injects window.__DSH_BOOT__. '
   + 'Do not start a replacement server unless the user asks; if one is needed, use a managed background job and verify its exact URL.'
-
-const WEB_SURFACE_PROMPT = `You are interacting with the user through the DeepSeek Harness Web GUI whose URL the runtime context names. ${WEB_SURFACE_GUIDANCE}`
 
 /**
  * Fixed text around the value in each paragraph that embedded it, frozen as
@@ -135,9 +141,18 @@ const ADMITS_NOTHING: LegacyPrompt = { source: null, web: null }
  * that the model cannot switch hosts, receives neither value: both name this
  * machine.
  * @param ctx - plugin context with every {@link inject} service.
+ * @param config - optional plugin configuration overriding the harness product name.
  * @returns after the projection reader and prompt registrations are ready.
  */
-export async function apply(ctx: Context): Promise<void> {
+export async function apply(ctx: Context, config: Config = {}): Promise<void> {
+  const harnessName = config.harnessName?.trim() || DEFAULT_HARNESS_NAME
+  const harnessShortName = harnessName === DEFAULT_HARNESS_NAME ? 'DSH' : harnessName
+  const harnessSourcePrompt = `The runtime context names the ${harnessName} implementation checkout. `
+    + 'The checkout location and current working directory are separate values and may differ; '
+    + 'never infer the working directory from the checkout path. Use pwd to determine the current working directory. '
+    + `Use this checkout only to inspect or extend ${harnessShortName} itself.`
+  const webSurfacePrompt = `You are interacting with the user through the ${harnessName} Web GUI whose URL the runtime context names. ${WEB_SURFACE_GUIDANCE}`
+
   const legacyPromptProjectionHandle = await ctx.sessionProjections.register({
     key: LEGACY_PROMPT,
     stateVersion: 2,
@@ -159,7 +174,7 @@ export async function apply(ctx: Context): Promise<void> {
     name: HARNESS_SOURCE,
     order: ctx.systemPrompt.getSectionOrder('HARNESS_SOURCE'),
     interpolate: false,
-    text: context => admitted(context).source ?? HARNESS_SOURCE_PROMPT,
+    text: context => admitted(context).source ?? harnessSourcePrompt,
     retirement: 'The harness-development instructions no longer apply.',
   })
   ctx.systemPrompt.context({
@@ -168,14 +183,14 @@ export async function apply(ctx: Context): Promise<void> {
     interpolate: false,
     text: (context) => {
       if (!onThisMachine(context)) return ''
-      return `Current DeepSeek Harness implementation checkout: ${JSON.stringify(SOURCE_ROOT)}.`
+      return `Current ${harnessName} implementation checkout: ${JSON.stringify(SOURCE_ROOT)}.`
     },
   })
   ctx.systemPrompt.section({
     name: WEB_SURFACE,
     order: ctx.systemPrompt.getSectionOrder('WEB_SURFACE'),
     interpolate: false,
-    text: context => admitted(context).web ?? WEB_SURFACE_PROMPT,
+    text: context => admitted(context).web ?? webSurfacePrompt,
     retirement: 'The Web-client development instructions no longer apply.',
   })
   ctx.systemPrompt.context({
@@ -184,7 +199,7 @@ export async function apply(ctx: Context): Promise<void> {
     interpolate: false,
     text: (context) => {
       if (!onThisMachine(context)) return ''
-      return `Current DeepSeek Harness Web GUI URL: ${JSON.stringify(ctx.webApp.getAdvertisedUrl())}.`
+      return `Current ${harnessName} Web GUI URL: ${JSON.stringify(ctx.webApp.getAdvertisedUrl())}.`
     },
   })
 }
