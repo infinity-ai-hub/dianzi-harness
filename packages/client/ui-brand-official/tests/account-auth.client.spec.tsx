@@ -2,7 +2,7 @@
 /** Browser-auth waiting modal supports reopen, link copy, and cancel without leaving login stuck. */
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import { AccountSettings, DesktopLauncher, desktopAccount } from '../src/client/AccountSettings.tsx'
+import { AccountSettings, DesktopComposerGate, DesktopLauncher, desktopAccount } from '../src/client/AccountSettings.tsx'
 
 afterEach(cleanup)
 afterEach(() => { vi.unstubAllGlobals() })
@@ -32,7 +32,7 @@ function setup() {
 
 it('opens a cancellable waiting modal with reopen and copy-link actions during browser login', async () => {
   const { bridge, store, writeText } = setup()
-  render(<DesktopLauncher wide settingsOpen={false} openSettings={vi.fn()} store={store} t={t} />)
+  render(<DesktopLauncher wide settingsOpen={false} openSettings={vi.fn()} openOnboarding={vi.fn()} store={store} t={t} />)
 
   const trigger = screen.getByRole('button', { name: 'login / register' })
   fireEvent.click(trigger)
@@ -61,14 +61,33 @@ it('opens a cancellable waiting modal with reopen and copy-link actions during b
 it('shows the register waiting title when initiated from AccountSettings', async () => {
   const { store } = setup()
   render(<>
-    <DesktopLauncher wide settingsOpen openSettings={vi.fn()} store={store} t={t} />
-    <AccountSettings active close={vi.fn()} navigate={vi.fn()} store={store} t={t} />
+    <DesktopLauncher wide settingsOpen openSettings={vi.fn()} openOnboarding={vi.fn()} store={store} t={t} />
+    <AccountSettings close={vi.fn()} store={store} t={t} />
   </>)
 
   fireEvent.click(screen.getByRole('button', { name: 'register' }))
   expect(await screen.findByRole('dialog', { name: 'authWaitingRegisterTitle' })).toBeTruthy()
 
   fireEvent.click(screen.getAllByRole('button', { name: 'cancel' })[0]!)
+  await waitFor(() => {
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+})
+
+it('renders a single login/register button in DesktopComposerGate that triggers browser auth', async () => {
+  const { bridge, store } = setup()
+  render(<>
+    <DesktopLauncher wide settingsOpen={false} openSettings={vi.fn()} openOnboarding={vi.fn()} store={store} t={t} />
+    <DesktopComposerGate variant="composer" store={store} t={t} />
+  </>)
+
+  expect(screen.getByText('composerLoginTitle')).toBeTruthy()
+  const signInButtons = screen.getAllByRole('button', { name: 'login / register' })
+  fireEvent.click(signInButtons[1]!)
+  expect(await screen.findByRole('dialog', { name: 'authWaitingLoginTitle' })).toBeTruthy()
+  expect(bridge).toHaveBeenCalledWith('login')
+
+  fireEvent.click(screen.getAllByRole('button', { name: 'cancel' })[1]!)
   await waitFor(() => {
     expect(screen.queryByRole('dialog')).toBeNull()
   })

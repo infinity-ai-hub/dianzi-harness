@@ -1,9 +1,10 @@
 /** Desktop account state survives settings navigation and starts model sync at launch. */
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import {
-  Button, IconCheckOutlineRegular, IconCopyOutlineRegular, IconSettingsOutlineRegular, IconUserOutlineRegular,
-  Modal, useClipboardCopy,
+  Button, IconCheckOutlineRegular, IconCopyOutlineRegular, IconRefreshOutlineRegular, IconSettingsOutlineRegular,
+  IconUserOutlineRegular, Modal, useClipboardCopy,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { ComposerBarOwnerProps } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { SettingsLauncherOwnerProps, SettingsSectionOwnerProps } from '@deepseek-ai/dsh-client-ui-settings/client'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { restore, type AccountCache, type Member } from './platform.ts'
@@ -13,8 +14,11 @@ import css from './AccountSettings.module.css'
 
 type Copy = Pick<PropsLocale<'dianzi'>, 't'>
 type State = {
+  initialized: boolean
   member?: Member | undefined
   busy: boolean
+  refreshing: boolean
+  refreshed: boolean
   authPending: 'login' | 'register' | undefined
   failed: boolean
   model: 'sync' | 'syncing' | 'syncFailed' | number
@@ -26,13 +30,17 @@ type State = {
  */
 export function desktopAccount(bridge: NonNullable<Window['dianziAccount']>) {
   const refreshIntervalMs = 60_000
-  let state: State = { busy: false, authPending: undefined, failed: false, model: 'sync' }
+  let state: State = {
+    initialized: false, busy: false, refreshing: false, refreshed: false,
+    authPending: undefined, failed: false, model: 'sync',
+  }
   const cache: AccountCache = {}
   const listeners = new Set<() => void>()
   const controller = new AbortController()
   const { signal } = controller
   let lastLoadedAt = 0
   let refreshing = false
+  let refreshedTimer: ReturnType<typeof setTimeout> | undefined
   function update(change: Partial<State>) {
     if (signal.aborted) return
     state = { ...state, ...change }
@@ -47,29 +55,43 @@ export function desktopAccount(bridge: NonNullable<Window['dianziAccount']>) {
       update({ model: typeof count === 'number' && Number.isSafeInteger(count) && count > 0 ? count : 'syncFailed' })
     }
   }
-  async function load(reportFailure: boolean) {
+  async function load(reportFailure: boolean, manual = false) {
     if (refreshing || state.busy || signal.aborted) return
     refreshing = true
     lastLoadedAt = Date.now()
+    if (manual) {
+      if (refreshedTimer !== undefined) {
+        clearTimeout(refreshedTimer)
+        refreshedTimer = undefined
+      }
+      update({ refreshing: true, refreshed: false })
+    }
     try {
       const result = await restore(signal, cache)
       if (signal.aborted) return
       if (result === 'unavailable') {
-        if (reportFailure) update({ failed: true })
+        update({ initialized: true, ...(reportFailure ? { failed: true } : {}) })
       } else if (result === 'anonymous') {
-        update({ member: undefined, model: 'sync', failed: false })
+        update({ initialized: true, member: undefined, model: 'sync', failed: false })
       } else {
         const changed = result.id !== state.member?.id
-        update({ member: result, failed: false })
+        update({ initialized: true, member: result, failed: false, ...(manual ? { refreshed: true } : {}) })
+        if (manual) {
+          refreshedTimer = setTimeout(() => {
+            refreshedTimer = undefined
+            update({ refreshed: false })
+          }, 1800)
+        }
         if (changed) {
           update({ model: 'sync' })
           void sync()
         }
       }
     } catch {
-      if (reportFailure) update({ failed: true })
+      update({ initialized: true, ...(reportFailure ? { failed: true } : {}) })
     } finally {
       refreshing = false
+      if (manual) update({ refreshing: false })
     }
   }
   async function run(action: 'login' | 'register' | 'logout') {
@@ -88,11 +110,11 @@ export function desktopAccount(bridge: NonNullable<Window['dianziAccount']>) {
       if (!await bridge(action)) return
       const result = await restore(signal, cache)
       if (signal.aborted) return
-      if (result === 'unavailable') update({ failed: true })
-      else if (result === 'anonymous') update({ member: undefined, model: 'sync' })
+      if (result === 'unavailable') update({ initialized: true, failed: true })
+      else if (result === 'anonymous') update({ initialized: true, member: undefined, model: 'sync' })
       else {
         const changed = result.id !== state.member?.id
-        update({ member: result })
+        update({ initialized: true, member: result })
         if (changed) {
           update({ model: 'sync' })
           void sync()
@@ -117,7 +139,7 @@ export function desktopAccount(bridge: NonNullable<Window['dianziAccount']>) {
     const value = await bridge('authUrl').catch(() => undefined)
     return typeof value === 'string' && value ? value : undefined
   }
-  const refresh = () => { void load(true) }
+  const refresh = () => { void load(true, true) }
   const refreshOnFocus = () => {
     if (Date.now() - lastLoadedAt < refreshIntervalMs) return
     void load(false)
@@ -130,9 +152,13 @@ export function desktopAccount(bridge: NonNullable<Window['dianziAccount']>) {
       return () => { listeners.delete(listener) }
     },
     start: () => {
-      refresh()
+      void load(true)
       window.addEventListener('focus', refreshOnFocus, { signal })
       return () => {
+        if (refreshedTimer !== undefined) {
+          clearTimeout(refreshedTimer)
+          refreshedTimer = undefined
+        }
         if (state.authPending) void bridge('cancelAuth').catch(() => false)
         controller.abort()
       }
@@ -147,7 +173,7 @@ export function desktopAccount(bridge: NonNullable<Window['dianziAccount']>) {
 export function AccountSettings(
   { store, t }: SettingsSectionOwnerProps & Copy & { store: ReturnType<typeof desktopAccount> },
 ) {
-  const { busy, failed, member, model } = useSyncExternalStore(store.subscribe, store.read)
+  const { busy, failed, member, model, refreshed, refreshing } = useSyncExternalStore(store.subscribe, store.read)
   return <section className={css.section}>
     <h2>{t('account')}</h2>
     {failed && <div role="alert">{t('failed')} <button onClick={store.refresh}>{t('retry')}</button></div>}
@@ -162,10 +188,19 @@ export function AccountSettings(
         </div>
         <div className={css.row}>
           <div>
-            <span className={css.label}>{t(member.dollars ? 'usdBalance' : 'balance')}</span>
+            <div className={css.balanceHeader}>
+              <span className={css.label}>{t(member.dollars ? 'usdBalance' : 'balance')}</span>
+              {refreshed && <span role="status" className={css.syncStatus}>
+                <IconCheckOutlineRegular size={14} />
+                {t('refreshed')}
+              </span>}
+            </div>
             <div className={css.value}>{member.dollars ?? member.balance}</div>
           </div>
-          <button disabled={busy} onClick={store.refresh}>{t('refresh')}</button>
+          <button className={css.refreshBtn} disabled={busy || refreshing} onClick={store.refresh}>
+            <IconRefreshOutlineRegular size={14} className={refreshing ? css.spinning : undefined} aria-hidden="true" />
+            {t('refresh')}
+          </button>
         </div>
       </div>
       <div className={css.card}>
@@ -278,5 +313,44 @@ export function DesktopLauncher(
         </Button>
       </div>
     </Modal>
+  </div>
+}
+
+/**
+ * Composer replacement shown while the desktop user is signed out or awaiting initial model sync.
+ * @param props - Composer variant, locale translator, and shared desktop account store.
+ * @returns Card prompting sign-in or reporting model sync progress.
+ */
+export function DesktopComposerGate(
+  { variant, store, t }: Pick<ComposerBarOwnerProps, 'variant'> & Copy & { store: ReturnType<typeof desktopAccount> },
+) {
+  const { busy, member, model } = useSyncExternalStore(store.subscribe, store.read)
+  const onSignIn = useCallback(() => { void store.run('login') }, [store])
+  const onRetrySync = useCallback(() => { void store.sync() }, [store])
+  const syncing = member !== undefined && (model === 'sync' || model === 'syncing')
+  const syncFailed = member !== undefined && model === 'syncFailed'
+  const signInLabel = [t('login'), t('register')].join(' / ')
+  return <div className={css.composerGate} data-variant={variant}>
+    <div className={css.composerGateCard} role={syncing ? 'status' : undefined}>
+      <div className={css.composerGateLead}>
+        {syncing
+          ? <span className={css.authSpinner} aria-hidden="true" />
+          : <BrandMark size={32} />}
+        <div className={css.composerGateText}>
+          <strong>{syncing ? t('syncing') : syncFailed ? t('syncFailed') : t('composerLoginTitle')}</strong>
+          {!syncing && !syncFailed && <small>{t('composerLoginDesc')}</small>}
+        </div>
+      </div>
+      {!member && (
+        <Button variant="primary" disabled={busy} onClick={onSignIn}>
+          {signInLabel}
+        </Button>
+      )}
+      {syncFailed && (
+        <Button variant="primary" disabled={busy} onClick={onRetrySync}>
+          {t('retry')}
+        </Button>
+      )}
+    </div>
   </div>
 }

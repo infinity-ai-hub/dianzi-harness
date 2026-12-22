@@ -4,12 +4,15 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import { Account, BrandMark, BrandName, HomeFrame, HomeHeading } from './Brand.tsx'
-import { AccountSettings, DesktopLauncher, desktopAccount } from './AccountSettings.tsx'
+import { AccountSettings, DesktopComposerGate, DesktopLauncher, desktopAccount } from './AccountSettings.tsx'
 import { dictionaries } from './locales.ts'
 
 /** Client services used by the brand contributions. */
 export const inject = ['slots', 'locale']
+
+const HideSettingsDocument = () => null
 
 /**
  * Register each contribution for the lifetime of its declaring surface.
@@ -17,12 +20,40 @@ export const inject = ['slots', 'locale']
  */
 export function apply(ctx: Context): void {
   ctx.effect(() => ctx.locale.register('dianzi', dictionaries), 'Dianzi dictionaries')
+  ctx.slots.inject('settings.action', () => ctx.slots.register({
+    name: 'settings.action', id: 'open-document', order: 0, priority: -10,
+  }, HideSettingsDocument))
   ctx.slots.inject('sidebar.brand.mark', () => ctx.slots.register({ name: 'sidebar.brand.mark' }, BrandMark))
   ctx.slots.inject('sidebar.brand.name', () => ctx.slots.register({ name: 'sidebar.brand.name', locale: 'dianzi' }, BrandName))
   if (window.dianziAccount) {
     const store = desktopAccount(window.dianziAccount)
     const t = ctx.locale.bind('dianzi')
     ctx.effect(store.start, 'Dianzi desktop session')
+    ctx.slots.inject('conversation.composer.bar', () => {
+      let unregister: (() => void) | undefined
+      const syncGate = () => {
+        const state = store.read()
+        const gated = state.initialized && (!state.member || typeof state.model !== 'number')
+        if (gated) {
+          unregister ??= ctx.slots.register({
+            name: 'conversation.composer.bar',
+            priority: -10,
+            locale: 'dianzi',
+            inject: () => ({ store }),
+          }, DesktopComposerGate)
+        } else {
+          unregister?.()
+          unregister = undefined
+        }
+      }
+      syncGate()
+      const unsubscribe = store.subscribe(syncGate)
+      return () => {
+        unsubscribe()
+        unregister?.()
+        unregister = undefined
+      }
+    })
     ctx.slots.inject('settings.section', () => ctx.slots.register({
       name: 'settings.section', id: 'account', order: -10, label: () => t('account'),
       locale: 'dianzi', inject: () => ({ store }),
