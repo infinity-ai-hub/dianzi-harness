@@ -136,6 +136,7 @@ describe('LlmRuntime', () => {
   it('distinguishes exhausted account quota from transient rate limiting', () => {
     for (const detail of [
       'insufficient_quota',
+      'insufficient_user_quota',
       'account balance depleted',
       'usage-limit-exceeded',
       'out of credits',

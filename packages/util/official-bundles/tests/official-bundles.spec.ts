@@ -59,4 +59,9 @@ describe('Shipped profile templates', () => {
       expect(OPTIONAL_BUNDLES).not.toContain(name)
     }
   })
+
+  it('hides DeepSeek-account-dependent voice and read-aloud bundles from the plugin manager', () => {
+    expect(HIDDEN_BUNDLES.has('@deepseek-ai/dsh-experimental-voice-input-bundle')).toBe(true)
+    expect(HIDDEN_BUNDLES.has('@deepseek-ai/dsh-read-aloud-bundle')).toBe(true)
+  })
 })

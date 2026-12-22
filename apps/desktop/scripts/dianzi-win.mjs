@@ -22,11 +22,11 @@ config.extraMetadata.productName = productName
 config.extraMetadata.author = { name: '点子开工' }
 config.extraMetadata.version = dianziVersion
 config.artifactName = `${artifactPrefix}-\${version}-\${os}-\${arch}.\${ext}`
-config.win.icon = join(root, 'resources/dianzi.png')
+config.win.icon = join(root, 'resources/dianzi-windows.png')
 config.directories.output = join(root, '.desktop-build/dianzi-win')
 const icon = config.extraResources.find(resource => resource.to === 'icon.png')
 if (!icon) throw new Error('Missing desktop icon resource')
-icon.from = join(root, 'resources/dianzi.png')
+icon.from = join(root, 'resources/dianzi-windows.png')
 const trayIcon = config.extraResources.find(resource => resource.to === 'tray.ico')
 if (!trayIcon) throw new Error('Missing desktop tray icon resource')
 trayIcon.from = join(root, 'resources/dianzi-tray.ico')
