@@ -342,3 +342,51 @@
   line-height: 18px;
   color: var(--dsw-alias-label-secondary);
 }
+
+.quotaCard {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 6px 0;
+}
+
+.quotaLead {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--dsw-alias-label-primary);
+}
+
+.quotaAlertIcon {
+  flex: none;
+  margin-top: 1px;
+  color: var(--dsw-alias-state-error-primary, #f04438);
+}
+
+.quotaTopUpBtn {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 108px;
+  height: 36px;
+  padding: 0 18px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 9999px;
+  background: var(--dsw-alias-bg-layer-1);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+  color: #ff4500;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.quotaTopUpBtn:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+}

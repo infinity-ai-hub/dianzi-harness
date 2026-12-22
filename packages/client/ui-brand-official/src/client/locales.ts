@@ -8,6 +8,7 @@ export const dictionaries = {
     cancel: '取消', authWaitingLoginTitle: '等待浏览器登录', authWaitingRegisterTitle: '等待浏览器注册', authWaitingDescription: '已打开系统浏览器，请在浏览器中完成授权。如果页面已关闭，可以重新打开或复制链接。', authWaitingStatus: '正在等待浏览器返回授权结果…', reopenBrowser: '重新打开浏览器', copyAuthLink: '复制登录链接', authLinkCopied: '已复制链接',
     composerLoginTitle: '登录点子开工，开始对话', composerLoginDesc: '登录后自动同步可用模型，即可开始对话',
     quotaValidity: '额度有效期为 1 年', supportedPayments: '支持支付方式', bankCard: '银行卡', termsNotice: '购买即同意平台 {terms}', termsOfService: '服务条款',
+    quotaInsufficient: '当前账户余额不足以完成当前任务，请先完成充值后再继续。',
   },
   en: {
     synced: 'Models synced: {count}',
@@ -17,6 +18,7 @@ export const dictionaries = {
     cancel: 'Cancel', authWaitingLoginTitle: 'Waiting for browser sign-in', authWaitingRegisterTitle: 'Waiting for browser sign-up', authWaitingDescription: 'Your browser has opened. Complete authorization there, or reopen or copy the link if you closed the page.', authWaitingStatus: 'Waiting for browser authorization…', reopenBrowser: 'Reopen browser', copyAuthLink: 'Copy sign-in link', authLinkCopied: 'Link copied',
     composerLoginTitle: 'Sign in to Dianzi to start chatting', composerLoginDesc: 'Available models sync automatically after you sign in.',
     quotaValidity: 'Balance is valid for 1 year', supportedPayments: 'Supported payment methods', bankCard: 'Bank card', termsNotice: 'By purchasing, you agree to the platform {terms}.', termsOfService: 'Terms of Service',
+    quotaInsufficient: 'Your account balance is insufficient to complete this task. Please top up before continuing.',
   },
   ja: {
     synced: '{count} 件のモデルを同期しました',
@@ -26,6 +28,7 @@ export const dictionaries = {
     cancel: 'キャンセル', authWaitingLoginTitle: 'ブラウザでのログインを待機中', authWaitingRegisterTitle: 'ブラウザでの新規登録を待機中', authWaitingDescription: 'ブラウザを開きました。ブラウザで認証を完了してください。ページを閉じた場合は、再度開くかリンクをコピーできます。', authWaitingStatus: 'ブラウザからの認証結果を待っています…', reopenBrowser: 'ブラウザを再度開く', copyAuthLink: 'ログインリンクをコピー', authLinkCopied: 'リンクをコピーしました',
     composerLoginTitle: 'ログインして会話を始めましょう', composerLoginDesc: 'ログインすると利用可能なモデルが自動で同期されます。',
     quotaValidity: '残高の有効期限は 1 年間です', supportedPayments: '対応する支払い方法', bankCard: 'カード', termsNotice: '購入によりプラットフォームの{terms}に同意したものとみなされます。', termsOfService: '利用規約',
+    quotaInsufficient: '現在のタスクを完了するにはアカウント残高が不足しています。チャージしてから続行してください。',
   },
   es: {
     synced: 'Modelos sincronizados: {count}',
@@ -35,6 +38,7 @@ export const dictionaries = {
     cancel: 'Cancelar', authWaitingLoginTitle: 'Esperando el inicio de sesión en el navegador', authWaitingRegisterTitle: 'Esperando el registro en el navegador', authWaitingDescription: 'Se abrió el navegador. Completa la autorización allí, o vuelve a abrir o copia el enlace si cerraste la página.', authWaitingStatus: 'Esperando la autorización del navegador…', reopenBrowser: 'Volver a abrir el navegador', copyAuthLink: 'Copiar enlace de inicio de sesión', authLinkCopied: 'Enlace copiado',
     composerLoginTitle: 'Inicia sesión para empezar a chatear', composerLoginDesc: 'Los modelos disponibles se sincronizan automáticamente al iniciar sesión.',
     quotaValidity: 'El saldo es válido durante 1 año', supportedPayments: 'Métodos de pago admitidos', bankCard: 'Tarjeta', termsNotice: 'Al comprar, aceptas los {terms} de la plataforma.', termsOfService: 'Términos de servicio',
+    quotaInsufficient: 'Tu saldo es insuficiente para completar esta tarea. Recarga antes de continuar.',
   },
   fr: {
     synced: 'Modèles synchronisés : {count}',
@@ -44,6 +48,7 @@ export const dictionaries = {
     cancel: 'Annuler', authWaitingLoginTitle: 'En attente de connexion dans le navigateur', authWaitingRegisterTitle: 'En attente d’inscription dans le navigateur', authWaitingDescription: 'Votre navigateur s’est ouvert. Terminez l’autorisation dans celui-ci, ou rouvrez ou copiez le lien si vous avez fermé la page.', authWaitingStatus: 'En attente de l’autorisation du navigateur…', reopenBrowser: 'Rouvrir le navigateur', copyAuthLink: 'Copier le lien de connexion', authLinkCopied: 'Lien copié',
     composerLoginTitle: 'Connectez-vous pour commencer à discuter', composerLoginDesc: 'Les modèles disponibles se synchronisent automatiquement après connexion.',
     quotaValidity: 'Le solde est valable 1 an', supportedPayments: 'Moyens de paiement pris en charge', bankCard: 'Carte bancaire', termsNotice: 'En achetant, vous acceptez les {terms} de la plateforme.', termsOfService: 'Conditions d’utilisation',
+    quotaInsufficient: 'Votre solde est insuffisant pour terminer cette tâche. Rechargez avant de continuer.',
   },
   de: {
     synced: 'Synchronisierte Modelle: {count}',
@@ -53,6 +58,7 @@ export const dictionaries = {
     cancel: 'Abbrechen', authWaitingLoginTitle: 'Warten auf Anmeldung im Browser', authWaitingRegisterTitle: 'Warten auf Registrierung im Browser', authWaitingDescription: 'Dein Browser wurde geöffnet. Schließe die Autorisierung dort ab oder öffne bzw. kopiere den Link erneut, falls du die Seite geschlossen hast.', authWaitingStatus: 'Warten auf Browser-Autorisierung…', reopenBrowser: 'Browser erneut öffnen', copyAuthLink: 'Anmeldelink kopieren', authLinkCopied: 'Link kopiert',
     composerLoginTitle: 'Melde dich an, um zu chatten', composerLoginDesc: 'Verfügbare Modelle werden nach der Anmeldung automatisch synchronisiert.',
     quotaValidity: 'Das Guthaben ist 1 Jahr gültig', supportedPayments: 'Unterstützte Zahlungsmethoden', bankCard: 'Bankkarte', termsNotice: 'Mit dem Kauf stimmst du den {terms} der Plattform zu.', termsOfService: 'Nutzungsbedingungen',
+    quotaInsufficient: 'Dein Guthaben reicht für diese Aufgabe nicht aus. Bitte lade dein Guthaben auf, bevor du fortfährst.',
   },
   ru: {
     synced: 'Синхронизировано моделей: {count}',
@@ -62,6 +68,7 @@ export const dictionaries = {
     cancel: 'Отмена', authWaitingLoginTitle: 'Ожидание входа в браузере', authWaitingRegisterTitle: 'Ожидание регистрации в браузере', authWaitingDescription: 'Браузер открыт. Завершите авторизацию в нём или откройте либо скопируйте ссылку снова, если закрыли страницу.', authWaitingStatus: 'Ожидание авторизации из браузера…', reopenBrowser: 'Открыть браузер снова', copyAuthLink: 'Копировать ссылку для входа', authLinkCopied: 'Ссылка скопирована',
     composerLoginTitle: 'Войдите, чтобы начать диалог', composerLoginDesc: 'Доступные модели автоматически синхронизируются после входа.',
     quotaValidity: 'Срок действия баланса — 1 год', supportedPayments: 'Поддерживаемые способы оплаты', bankCard: 'Банковская карта', termsNotice: 'Совершая покупку, вы принимаете {terms} платформы.', termsOfService: 'Условия использования',
+    quotaInsufficient: 'Недостаточно средств для завершения задачи. Пополните баланс, чтобы продолжить.',
   },
   pt: {
     synced: 'Modelos sincronizados: {count}',
@@ -71,6 +78,7 @@ export const dictionaries = {
     cancel: 'Cancelar', authWaitingLoginTitle: 'Aguardando login no navegador', authWaitingRegisterTitle: 'Aguardando cadastro no navegador', authWaitingDescription: 'Seu navegador foi aberto. Conclua a autorização lá ou reabra ou copie o link se tiver fechado a página.', authWaitingStatus: 'Aguardando autorização do navegador…', reopenBrowser: 'Reabrir navegador', copyAuthLink: 'Copiar link de login', authLinkCopied: 'Link copiado',
     composerLoginTitle: 'Entre para começar a conversar', composerLoginDesc: 'Os modelos disponíveis são sincronizados automaticamente após o login.',
     quotaValidity: 'O saldo é válido por 1 ano', supportedPayments: 'Formas de pagamento aceitas', bankCard: 'Cartão', termsNotice: 'Ao comprar, você concorda com os {terms} da plataforma.', termsOfService: 'Termos de Serviço',
+    quotaInsufficient: 'Seu saldo é insuficiente para concluir esta tarefa. Recarregue antes de continuar.',
   },
 }
 

@@ -2,7 +2,7 @@
 /** Browser-auth waiting modal supports reopen, link copy, and cancel without leaving login stuck. */
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import { AccountSettings, DesktopComposerGate, DesktopLauncher, desktopAccount } from '../src/client/AccountSettings.tsx'
+import { AccountSettings, DesktopComposerGate, DesktopLauncher, QuotaErrorCard, desktopAccount } from '../src/client/AccountSettings.tsx'
 
 afterEach(cleanup)
 afterEach(() => { vi.unstubAllGlobals() })
@@ -91,4 +91,17 @@ it('renders a single login/register button in DesktopComposerGate that triggers 
   await waitFor(() => {
     expect(screen.queryByRole('dialog')).toBeNull()
   })
+})
+
+it('opens the account settings top-up page when clicking topup on QuotaErrorCard', () => {
+  const { store } = setup()
+  const openSettings = vi.fn()
+  render(<>
+    <DesktopLauncher wide settingsOpen={false} openSettings={openSettings} openOnboarding={vi.fn()} store={store} t={t} />
+    <QuotaErrorCard store={store} t={t} />
+  </>)
+
+  expect(screen.getByText('quotaInsufficient')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'topup' }))
+  expect(openSettings).toHaveBeenCalledWith('account')
 })

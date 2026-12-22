@@ -41,6 +41,7 @@ export function desktopAccount(bridge: NonNullable<Window['dianziAccount']>) {
   let lastLoadedAt = 0
   let refreshing = false
   let refreshedTimer: ReturnType<typeof setTimeout> | undefined
+  let openSettingsRef: ((sectionId?: string) => void) | undefined
   function update(change: Partial<State>) {
     if (signal.aborted) return
     state = { ...state, ...change }
@@ -144,8 +145,17 @@ export function desktopAccount(bridge: NonNullable<Window['dianziAccount']>) {
     if (Date.now() - lastLoadedAt < refreshIntervalMs) return
     void load(false)
   }
+  const bindSettings = (open: (sectionId?: string) => void) => {
+    openSettingsRef = open
+    return () => {
+      if (openSettingsRef === open) openSettingsRef = undefined
+    }
+  }
+  const openTopUp = () => {
+    openSettingsRef?.('account')
+  }
   return {
-    run, sync, refresh, cancelAuth, reopenAuth, authUrl,
+    run, sync, refresh, cancelAuth, reopenAuth, authUrl, bindSettings, openTopUp,
     read: () => state,
     subscribe: (listener: () => void) => {
       listeners.add(listener)
@@ -245,6 +255,7 @@ export function DesktopLauncher(
   const { authPending, busy, member } = useSyncExternalStore(store.subscribe, store.read)
   const [authLink, setAuthLink] = useState('')
   const { copied, onCopy } = useClipboardCopy(authLink)
+  useEffect(() => store.bindSettings(openSettings), [store, openSettings])
   useEffect(() => {
     if (!authPending) {
       setAuthLink('')
@@ -353,4 +364,33 @@ export function DesktopComposerGate(
       )}
     </div>
   </div>
+}
+
+/**
+ * Friendly inline quota-exhausted notice with direct navigation to the account top-up page.
+ * @param props - Locale translator and shared desktop account store.
+ * @returns Balance warning row and top-up pill button.
+ */
+export function QuotaErrorCard(
+  { store, t }: Copy & { store: ReturnType<typeof desktopAccount> },
+) {
+  const onTopUp = useCallback(() => { store.openTopUp() }, [store])
+  return (
+    <div className={css.quotaCard} role="status">
+      <div className={css.quotaLead}>
+        <svg className={css.quotaAlertIcon} viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z" />
+          <line x1="12" x2="12" y1="8" y2="12" />
+          <line x1="12" x2="12.01" y1="16" y2="16" />
+        </svg>
+        <span>{t('quotaInsufficient')}</span>
+      </div>
+      <button type="button" className={css.quotaTopUpBtn} onClick={onTopUp}>
+        <svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true">
+          <path d="M9.3 1.5 3.6 8.8h4.1l-1 5.7 5.7-7.3H8.3l1-5.7Z" />
+        </svg>
+        <span>{t('topup')}</span>
+      </button>
+    </div>
+  )
 }
