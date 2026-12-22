@@ -459,7 +459,13 @@ export const RetryNodeView = memo(function RetryNodeView({ node, inspectRequest,
 })
 
 /** Terminal turn-error keyed Chat renderer. */
-export const TurnErrorNodeView = memo(function TurnErrorNodeView({ node, t }: ChatNodeViewProps<'turn-error'>) {
+export const TurnErrorNodeView = memo(function TurnErrorNodeView({
+  node, renderSlot, t,
+}: ChatNodeViewProps<'turn-error'> & Partial<PropsRenderSlots<'conversation.chat.quota-error'>>) {
+  if (node.data.code === 'QUOTA' || node.data.code === 'ACCOUNT_QUOTA') {
+    const custom = renderSlot?.('conversation.chat.quota-error', { code: node.data.code }) ?? null
+    if (custom !== null) return custom
+  }
   return <TurnErrorItem node={node.data} t={t} />
 })
 

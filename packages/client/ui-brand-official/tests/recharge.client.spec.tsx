@@ -31,9 +31,20 @@ function setup() {
     loadedPlans: plans,
     plans: loadPlans,
   }
-  render(<Recharge member={member} t={(key: string) => key === 'currency' ? 'USD' : key} settings />)
+  render(<Recharge member={member} t={(key: string) => key === 'currency' ? 'USD' : key === 'termsNotice' ? 'agree {terms}' : key} settings />)
   return { checkout, loadPlans, open }
 }
+
+it('shows quota validity, supported payment methods, and the terms of service link', () => {
+  setup()
+  expect(screen.getByText(/quotaValidity/)).toBeTruthy()
+  for (const label of ['bankCard', 'Apple Pay', 'Google Pay', 'Alipay', 'WeChat Pay']) {
+    expect(screen.getByText(label)).toBeTruthy()
+  }
+  const link = screen.getByRole('link', { name: 'termsOfService' })
+  expect(link.getAttribute('href')).toBe('https://platform.dianzikaigong.com/user-agreement.html')
+  expect(link.getAttribute('target')).toBe('_blank')
+})
 
 it('loads the quote on amount selection and opens checkout directly on pay', async () => {
   const { checkout, loadPlans, open } = setup()

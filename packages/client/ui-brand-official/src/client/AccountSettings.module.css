@@ -55,7 +55,10 @@
   color: var(--dsw-alias-label-tertiary);
 }
 .label { color: var(--dsw-alias-label-secondary); font-weight: 500; }
+.balanceHeader { display: flex; align-items: center; gap: 8px; }
 .value { font-size: 28px; line-height: 36px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.refreshBtn { display: inline-flex; align-items: center; gap: 6px; }
+.spinning { animation: authSpin 0.8s linear infinite; }
 
 .section button, .section a, .fields input, .fields output {
   box-sizing: border-box;
@@ -101,6 +104,60 @@
   text-decoration: none;
 }
 .form .submit:enabled:hover { opacity: .85; }
+
+.paymentSupport {
+  display: grid;
+  gap: 8px;
+  padding-top: 2px;
+}
+
+.paymentBadges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.paymentBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 9px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 1;
+}
+
+.paymentBadge svg {
+  flex: none;
+  color: var(--dsw-alias-label-primary);
+  opacity: .8;
+}
+
+.terms {
+  margin-top: 2px;
+}
+
+.section .termsLink, .termsLink {
+  display: inline;
+  padding: 0;
+  min-height: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font-size: inherit;
+  line-height: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.section .termsLink:hover, .termsLink:hover {
+  color: var(--dsw-alias-label-primary);
+}
 
 @container wallet (max-width: 390px) {
   .fields { grid-template-columns: minmax(0, 1fr); }
@@ -195,4 +252,141 @@
 .launcherBalance {
   font-size: 11px;
   color: var(--dsw-alias-label-secondary);
+}
+
+.authWaiting {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.authStatus {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.authSpinner {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--dsw-alias-border-l2);
+  border-top-color: var(--dsw-alias-label-primary);
+  border-radius: 50%;
+  animation: authSpin 0.8s linear infinite;
+}
+
+@keyframes authSpin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .authSpinner, .spinning { animation: none; }
+}
+
+.composerGate {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0 var(--dsh-composer-side-clearance) 16px;
+}
+
+.composerGate[data-variant='hero'] {
+  padding: 0 var(--dsh-composer-side-clearance);
+}
+
+.composerGateCard {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+  width: 100%;
+  max-width: var(--dsh-composer-card-max-width);
+  padding: 16px 20px;
+  border: 0;
+  --dsw-elevation-stroke-color: var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-panel);
+  background: var(--dsw-specific-input-major);
+  box-shadow: var(--dsw-elevation-soft);
+}
+
+.composerGateLead {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  flex: 1 1 220px;
+}
+
+.composerGateText {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.composerGateText strong {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--dsw-alias-label-primary);
+}
+
+.composerGateText small {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.quotaCard {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 6px 0;
+}
+
+.quotaLead {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--dsw-alias-label-primary);
+}
+
+.quotaAlertIcon {
+  flex: none;
+  margin-top: 1px;
+  color: var(--dsw-alias-state-error-primary, #f04438);
+}
+
+.quotaTopUpBtn {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 108px;
+  height: 36px;
+  padding: 0 18px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 9999px;
+  background: var(--dsw-alias-bg-layer-1);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+  color: #ff4500;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.quotaTopUpBtn:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
 }

@@ -16,12 +16,18 @@ const dianziVersion = process.env.DSH_DIANZI_VERSION?.trim()
 const productName = process.env.DSH_DIANZI_PRODUCT_NAME?.trim() || '点子开工'
 const artifactPrefix = process.env.DSH_DIANZI_ARTIFACT_PREFIX?.trim() || 'dianzi-harness'
 config.productName = productName
+config.protocols = [{ name: productName, schemes: ['dsh'] }]
+config.extraMetadata.name = artifactPrefix
 config.extraMetadata.productName = productName
+config.extraMetadata.author = { name: '点子开工' }
 config.extraMetadata.version = dianziVersion
 config.artifactName = `${artifactPrefix}-\${version}-\${os}-\${arch}.\${ext}`
-config.win.icon = join(root, 'resources/dianzi.png')
+config.win.icon = join(root, 'resources/dianzi-windows.png')
 config.directories.output = join(root, '.desktop-build/dianzi-win')
 const icon = config.extraResources.find(resource => resource.to === 'icon.png')
 if (!icon) throw new Error('Missing desktop icon resource')
-icon.from = join(root, 'resources/dianzi.png')
+icon.from = join(root, 'resources/dianzi-windows.png')
+const trayIcon = config.extraResources.find(resource => resource.to === 'tray.ico')
+if (!trayIcon) throw new Error('Missing desktop tray icon resource')
+trayIcon.from = join(root, 'resources/dianzi-tray.ico')
 export default config

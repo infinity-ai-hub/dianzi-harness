@@ -29,7 +29,7 @@ export interface AccountCache {
   plansRequest?: Promise<RechargePlans | undefined> | undefined
 }
 
-type Gateway = (command: Command | 'models', amount?: number, method?: PaymentMethodType) => Promise<unknown>
+type Gateway = (command: Command | 'models' | 'cancelAuth' | 'reopenAuth' | 'authUrl', amount?: number, method?: PaymentMethodType) => Promise<unknown>
 type Call = (action: Command, cancel?: AbortSignal, amount?: number, method?: PaymentMethodType) => Promise<unknown>
 
 declare global {

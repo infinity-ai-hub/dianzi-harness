@@ -98,12 +98,16 @@ describe('official browser-brand plugin', () => {
         'conversation.hero.brand.mark': { kind: 'single', scope: 'root' },
         'settings.section': { kind: 'list', scope: 'root' },
         'settings.launcher': { kind: 'single', scope: 'root' },
+        'settings.action': { kind: 'list', scope: 'root' },
+        'conversation.composer.bar': { kind: 'single', scope: 'session-maybe' },
       },
     } as never, () => null)
     const fiber = ctx.plugin({ inject: [...inject], apply })
     await fiber.await()
     expect(slots.entries('settings.section')).toHaveLength(1)
     expect(slots.entries('settings.launcher')).toHaveLength(1)
+    expect(slots.entries('settings.action')).toHaveLength(1)
+    await vi.waitFor(() => expect(slots.entries('conversation.composer.bar')).toHaveLength(1))
     await fiber.dispose()
   })
 
@@ -150,8 +154,10 @@ describe('official browser-brand plugin', () => {
     expect(text).not.toContain('退出并断开模型')
     expect(text).not.toContain('最近五笔订单')
     expect(text).not.toContain('使用明细')
-    expect(text).not.toContain('支付方式')
     expect(text).not.toContain('获取报价')
+    expect(text).toContain('额度有效期为 1 年')
+    expect(text).toContain('支持支付方式')
+    expect(text).toContain('购买即同意平台 服务条款')
 
     view.unmount()
     const reopened = render(<AccountSettings store={store} t={t} close={() => {}} />)
@@ -161,6 +167,7 @@ describe('official browser-brand plugin', () => {
     fireEvent.click(screen.getByText('刷新余额'))
     await vi.waitFor(() => expect(bridge.mock.calls.filter(([command]) => command === 'unit')).toHaveLength(2))
     await vi.waitFor(() => expect(screen.getByText('刷新余额').hasAttribute('disabled')).toBe(false))
+    expect(screen.getByText('已刷新')).toBeTruthy()
     expect(reopened.container.querySelector('progress')).toBeNull()
     expect(bridge.mock.calls.filter(([command]) => command === 'plans')).toHaveLength(1)
 
