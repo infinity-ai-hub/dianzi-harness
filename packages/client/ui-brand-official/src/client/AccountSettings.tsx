@@ -1,6 +1,9 @@
 /** Desktop account state survives settings navigation and starts model sync at launch. */
-import { useSyncExternalStore } from 'react'
-import { IconCheckOutlineRegular, IconSettingsOutlineRegular, IconUserOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { useEffect, useState, useSyncExternalStore } from 'react'
+import {
+  Button, IconCheckOutlineRegular, IconCopyOutlineRegular, IconSettingsOutlineRegular, IconUserOutlineRegular,
+  Modal, useClipboardCopy,
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { SettingsLauncherOwnerProps, SettingsSectionOwnerProps } from '@deepseek-ai/dsh-client-ui-settings/client'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { restore, type AccountCache, type Member } from './platform.ts'
@@ -12,6 +15,7 @@ type Copy = Pick<PropsLocale<'dianzi'>, 't'>
 type State = {
   member?: Member | undefined
   busy: boolean
+  authPending: 'login' | 'register' | undefined
   failed: boolean
   model: 'sync' | 'syncing' | 'syncFailed' | number
 }
@@ -22,7 +26,7 @@ type State = {
  */
 export function desktopAccount(bridge: NonNullable<Window['dianziAccount']>) {
   const refreshIntervalMs = 60_000
-  let state: State = { busy: false, failed: false, model: 'sync' }
+  let state: State = { busy: false, authPending: undefined, failed: false, model: 'sync' }
   const cache: AccountCache = {}
   const listeners = new Set<() => void>()
   const controller = new AbortController()
@@ -70,7 +74,7 @@ export function desktopAccount(bridge: NonNullable<Window['dianziAccount']>) {
   }
   async function run(action: 'login' | 'register' | 'logout') {
     if (state.busy || signal.aborted) return
-    update({ busy: true, failed: false })
+    update({ busy: true, authPending: action === 'logout' ? undefined : action, failed: false })
     try {
       if (action === 'logout') {
         if (await state.member?.logout(signal)) {
@@ -97,8 +101,21 @@ export function desktopAccount(bridge: NonNullable<Window['dianziAccount']>) {
     } catch {
       update({ failed: true })
     } finally {
-      update({ busy: false })
+      update({ busy: false, authPending: undefined })
     }
+  }
+  const cancelAuth = () => {
+    if (!state.authPending || signal.aborted) return
+    void bridge('cancelAuth').catch(() => false)
+  }
+  const reopenAuth = () => {
+    if (!state.authPending || signal.aborted) return
+    void bridge('reopenAuth').catch(() => false)
+  }
+  const authUrl = async (): Promise<string | undefined> => {
+    if (!state.authPending || signal.aborted) return
+    const value = await bridge('authUrl').catch(() => undefined)
+    return typeof value === 'string' && value ? value : undefined
   }
   const refresh = () => { void load(true) }
   const refreshOnFocus = () => {
@@ -106,7 +123,7 @@ export function desktopAccount(bridge: NonNullable<Window['dianziAccount']>) {
     void load(false)
   }
   return {
-    run, sync, refresh,
+    run, sync, refresh, cancelAuth, reopenAuth, authUrl,
     read: () => state,
     subscribe: (listener: () => void) => {
       listeners.add(listener)
@@ -115,7 +132,10 @@ export function desktopAccount(bridge: NonNullable<Window['dianziAccount']>) {
     start: () => {
       refresh()
       window.addEventListener('focus', refreshOnFocus, { signal })
-      return () => { controller.abort() }
+      return () => {
+        if (state.authPending) void bridge('cancelAuth').catch(() => false)
+        controller.abort()
+      }
     },
   }
 }
@@ -187,7 +207,20 @@ export function AccountSettings(
 export function DesktopLauncher(
   { wide, settingsOpen, openSettings, store, t }: SettingsLauncherOwnerProps & Copy & { store: ReturnType<typeof desktopAccount> },
 ) {
-  const { busy, member } = useSyncExternalStore(store.subscribe, store.read)
+  const { authPending, busy, member } = useSyncExternalStore(store.subscribe, store.read)
+  const [authLink, setAuthLink] = useState('')
+  const { copied, onCopy } = useClipboardCopy(authLink)
+  useEffect(() => {
+    if (!authPending) {
+      setAuthLink('')
+      return
+    }
+    let active = true
+    void store.authUrl().then((url) => {
+      if (active && url) setAuthLink(url)
+    })
+    return () => { active = false }
+  }, [authPending, store])
   const label = member?.name ?? [t('login'), t('register')].join(' / ')
   const subtitle = member ? (member.dollars ?? `${t('balance')} ${member.balance}`) : t('account')
   return <div className={css.launcher} data-wide={wide}>
@@ -218,5 +251,32 @@ export function DesktopLauncher(
     >
       <IconSettingsOutlineRegular size={16} />
     </button>}
+    <Modal
+      open={authPending !== undefined}
+      onClose={store.cancelAuth}
+      title={t(authPending === 'register' ? 'authWaitingRegisterTitle' : 'authWaitingLoginTitle')}
+      closeLabel={t('cancel')}
+      description={t('authWaitingDescription')}
+      footer={<>
+        <Button variant="ghost" onClick={store.cancelAuth}>{t('cancel')}</Button>
+        <Button variant="primary" onClick={store.reopenAuth}>{t('reopenBrowser')}</Button>
+      </>}
+    >
+      <div className={css.authWaiting}>
+        <div className={css.authStatus} role="status" aria-live="polite">
+          <span className={css.authSpinner} aria-hidden="true" />
+          <span>{t('authWaitingStatus')}</span>
+        </div>
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={!authLink}
+          icon={copied ? <IconCheckOutlineRegular size={14} /> : <IconCopyOutlineRegular size={14} />}
+          onClick={onCopy}
+        >
+          {t(copied ? 'authLinkCopied' : 'copyAuthLink')}
+        </Button>
+      </div>
+    </Modal>
   </div>
 }

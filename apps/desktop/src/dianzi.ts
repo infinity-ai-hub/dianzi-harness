@@ -22,6 +22,13 @@ interface StoredSession {
   sid: string
 }
 
+interface PendingAuth {
+  owner: BrowserWindow
+  url?: string
+  ready: Promise<void>
+  cancel: () => void
+}
+
 interface PersistedEnvelope {
   v: 1
   enc: boolean
@@ -121,7 +128,7 @@ export function installDianzi(
   let session: Session | undefined
   let signingOut = false
   let restoring: Promise<boolean> | undefined
-  let cancelPendingAuth: (() => void) | undefined
+  let pendingAuth: PendingAuth | undefined
 
   async function restoreFromRefresh(owner: BrowserWindow): Promise<boolean> {
     const stored = loadStoredSession()
@@ -154,7 +161,7 @@ export function installDianzi(
   }
 
   async function authenticate(owner: BrowserWindow, mode: 'login' | 'register'): Promise<boolean> {
-    cancelPendingAuth?.()
+    pendingAuth?.cancel()
     const verifier = randomBytes(48).toString('base64url')
     const challenge = createHash('sha256').update(verifier).digest('base64url')
     const state = randomBytes(24).toString('base64url')
@@ -163,13 +170,16 @@ export function installDianzi(
       let settled = false
       let server: Server | undefined
       let timeout: ReturnType<typeof setTimeout> | undefined
+      let resolveReady: (() => void) | undefined
+      const ready = new Promise<void>((onReady) => { resolveReady = onReady })
 
       const finish = (ok: boolean) => {
         if (settled) return
         settled = true
+        resolveReady?.()
         if (timeout) clearTimeout(timeout)
         owner.off('closed', onOwnerClosed)
-        if (cancelPendingAuth === cancel) cancelPendingAuth = undefined
+        if (pendingAuth === currentAuth) pendingAuth = undefined
         if (server) {
           server.close()
           server = undefined
@@ -177,8 +187,8 @@ export function installDianzi(
         resolve(ok)
       }
       const onOwnerClosed = () => finish(false)
-      const cancel = () => finish(false)
-      cancelPendingAuth = cancel
+      const currentAuth: PendingAuth = { owner, ready, cancel: () => { finish(false) } }
+      pendingAuth = currentAuth
       owner.once('closed', onOwnerClosed)
 
       server = createServer((req, res) => {
@@ -259,7 +269,7 @@ export function installDianzi(
       server.once('error', () => finish(false))
       server.listen(0, '127.0.0.1', () => {
         const address = server?.address()
-        if (!address || typeof address === 'string' || owner.isDestroyed()) {
+        if (settled || !address || typeof address === 'string' || owner.isDestroyed()) {
           finish(false)
           return
         }
@@ -269,8 +279,10 @@ export function installDianzi(
         authUrl.searchParams.set('code_challenge', challenge)
         authUrl.searchParams.set('state', state)
         if (mode === 'register') authUrl.searchParams.set('intent', 'register')
+        currentAuth.url = authUrl.toString()
+        resolveReady?.()
         timeout = setTimeout(() => finish(false), authTimeoutMs)
-        void shell.openExternal(authUrl.toString()).catch(() => finish(false))
+        void shell.openExternal(currentAuth.url).catch(() => { finish(false) })
       })
     })
   }
@@ -279,6 +291,25 @@ export function installDianzi(
     const owner = authorize(event)
     if (signingOut) return
     if (action === 'login' || action === 'register') return authenticate(owner, action)
+    if (action === 'cancelAuth') {
+      if (pendingAuth?.owner !== owner) return false
+      pendingAuth.cancel()
+      return true
+    }
+    if (action === 'reopenAuth') {
+      const currentAuth = pendingAuth
+      if (!currentAuth || currentAuth.owner !== owner) return false
+      await currentAuth.ready
+      if (pendingAuth !== currentAuth || !currentAuth.url || owner.isDestroyed()) return false
+      return shell.openExternal(currentAuth.url).then(() => true, () => false)
+    }
+    if (action === 'authUrl') {
+      const currentAuth = pendingAuth
+      if (!currentAuth || currentAuth.owner !== owner) return
+      await currentAuth.ready
+      if (pendingAuth !== currentAuth || !currentAuth.url || owner.isDestroyed()) return
+      return currentAuth.url
+    }
     if (action === 'unit') {
       const response = await fetch(platform + '/api/status', { redirect: 'error', signal: AbortSignal.timeout(15000) })
       if (!response.ok) return
