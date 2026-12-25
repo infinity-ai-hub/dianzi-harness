@@ -15,7 +15,7 @@ import { MenuGroup, MenuSurface, observeStickyMenuGroups } from '@deepseek-ai/ds
 import { Fragment, useCallback, useEffect, useMemo, useRef } from 'react'
 import { useSyncExternalStore } from 'react'
 import clsx from 'clsx'
-import { IconCheckOutlineRegular, isMobileDevice, RiskConfirmation, useAnchoredMaxHeight } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { IconCheckOutlineRegular, isMobileDevice, RiskConfirmation, Tag, useAnchoredMaxHeight } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { filterOptions } from './popup.ts'
 import type { SelectOption } from './contract.ts'
@@ -146,9 +146,13 @@ export function PopupSelectView({ popup, t }: PopupSelectViewProps) {
       onClick={() => { void popup.select(index) }}
       onMouseEnter={() => { popup.highlight(index) }}
     >
-      <span className={css.label}>
+      <span className={clsx(css.label, option.badgeTone !== undefined && css.labelWithTag)}>
         <span className={css.labelText}>{option.label}</span>
-        {option.badge !== undefined && <sup className={css.badge}>{option.badge}</sup>}
+        {option.badge !== undefined && (
+          option.badgeTone !== undefined
+            ? <Tag className={css.tagBadge} tone={option.badgeTone}>{option.badge}</Tag>
+            : <sup className={css.badge}>{option.badge}</sup>
+        )}
       </span>
       {option.detail !== undefined && <span className={css.detail}>{option.detail}</span>}
       {option.active === true && <span className={css.check}><IconCheckOutlineRegular /></span>}

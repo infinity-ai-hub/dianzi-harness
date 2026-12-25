@@ -60,6 +60,10 @@
   min-width: 0;
 }
 
+.labelWithTag {
+  align-items: center;
+}
+
 .labelText {
   min-width: 0;
   white-space: nowrap;
@@ -76,6 +80,10 @@
   line-height: 10px;
   font-weight: 600;
   letter-spacing: 0.2px;
+}
+
+.tagBadge {
+  flex: none;
 }
 
 .detail {

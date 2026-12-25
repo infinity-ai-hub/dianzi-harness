@@ -17,6 +17,7 @@ import { SessionSeq } from '@deepseek-ai/dsh-session/types'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import { RemoteError, TestRemote } from '@deepseek-ai/dsh-client-test-runtime'
 import type { ModelSelection } from '@deepseek-ai/dsh-agent/types'
+import type { ModelProviderGroup } from '@deepseek-ai/dsh-api-settings-controller/types'
 import type { SessionSelectModelRequest } from '@deepseek-ai/dsh-api-session-controller/types'
 import type { ModelSelectionProjection } from '@deepseek-ai/dsh-agent/types'
 import { brandString } from '@deepseek-ai/dsh-brand'
@@ -29,7 +30,7 @@ import { zh } from '../src/client/locales.ts'
 
 const sid = (k: string): SessionId => k as SessionId
 
-const GROUPS = [{
+const GROUPS: ModelProviderGroup[] = [{
   id: 'deepseek-official',
   name: 'DeepSeek',
   models: [
@@ -265,6 +266,29 @@ describe('ui-model-selection dual entry', () => {
     const face = b.seat().inject!(sid('s1'))
     expect(face.resolveText({ en: 'New', zh: '新' })).toBe(expected)
     expect(face.resolveText('1017')).toBe('1017')
+  })
+
+  it.each([['zh', '免费'], ['en', 'Free']] as const)('exposes localized catalog badges in /model popup options (%s)', async (locale, expectedFree) => {
+    const b = await bench(locale)
+    try {
+      b.setGroups([{
+        id: 'dianzi-harness',
+        name: '点子开工',
+        models: [
+          { id: 'free-model', name: 'Free Model', badge: { text: { en: 'Free', zh: '免费' }, tone: 'success' } },
+          { id: 'paid-model', name: 'Paid Model', badge: { text: '0.45x', tone: 'neutral' } },
+        ],
+      }])
+      b.remote.emit('llm/adapters-updated', [])
+      b.mint('s1')
+      const options = await b.popup().options(projection('s1'), new AbortController().signal)
+      expect(options.map(option => [option.badge, option.badgeTone])).toEqual([
+        [expectedFree, 'success'],
+        ['0.45x', 'neutral'],
+      ])
+    } finally {
+      await b.ctx.fiber.dispose()
+    }
   })
 
   it.each(['zh', 'en'] as const)('shows names and providers without catalog descriptions (%s)', async (locale) => {

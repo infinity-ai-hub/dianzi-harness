@@ -4,8 +4,9 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type {} from '@deepseek-ai/dsh-client-ui-model-selection/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
-import { Account, BrandMark, BrandName, HomeFrame, HomeHeading } from './Brand.tsx'
+import { Account, BrandMark, BrandName, HomeFrame, HomeHeading, ModelLabel } from './Brand.tsx'
 import { AccountSettings, DesktopComposerGate, DesktopLauncher, QuotaErrorCard, desktopAccount } from './AccountSettings.tsx'
 import { dictionaries } from './locales.ts'
 
@@ -67,6 +68,10 @@ export function apply(ctx: Context): void {
   } else ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register({
     name: 'sidebar.footer.action', id: 'dianzi-account', locale: 'dianzi',
   }, Account))
+  ctx.slots.inject('conversation.input.model.label', () => ctx.slots.register(
+    { name: 'conversation.input.model.label' },
+    props => ModelLabel({ ...props, resolveText: text => ctx.locale.resolveText(text) }),
+  ))
   ctx.slots.inject('conversation.hero.brand.mark', () => ctx.slots.register({ name: 'conversation.hero.brand.mark' }, BrandMark))
   ctx.slots.inject('conversation.hero.headline', () => ctx.slots.register({
     name: 'conversation.hero.headline', id: 'dianzi-heading', locale: 'dianzi',

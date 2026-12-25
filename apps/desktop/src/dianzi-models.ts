@@ -21,6 +21,11 @@ const GEMINI_REASONING_LEVELS = new Set(['minimal', 'low', 'medium', 'high', 'xh
 type Invoke = (request: { namespace: string; method: string; args: Record<string, unknown> }, signal: AbortSignal) => Promise<unknown>
 type SetDefaultModel = (selection: { readonly provider: string; readonly model: string }) => Promise<boolean>
 
+interface ModelBadge {
+  readonly text: string | { readonly en: string; readonly zh: string }
+  readonly tone: 'neutral' | 'success'
+}
+
 interface ModelProfile {
   readonly id: string
   readonly name?: string
@@ -28,6 +33,7 @@ interface ModelProfile {
   readonly contextWindow?: number
   readonly maxTokens?: number
   readonly reasoningEfforts?: Record<string, string>
+  readonly badge?: ModelBadge
 }
 
 function object(value: unknown): Record<string, unknown> {
@@ -50,6 +56,20 @@ function parseReasoningEfforts(raw: unknown, protocol: SupportedProtocol): Recor
     count++
   }
   return count > 0 ? efforts : undefined
+}
+
+function parsePriceBadge(raw: unknown): ModelBadge | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined
+  const badge = raw as Record<string, unknown>
+  const type = typeof badge.type === 'string' ? badge.type.trim() : ''
+  const label = typeof badge.label === 'string' ? badge.label.trim() : ''
+  if (type === 'free') {
+    return { text: { en: 'Free', zh: '免费' }, tone: 'success' }
+  }
+  if ((type === 'multiplier' || type === 'per_call') && label.length > 0) {
+    return { text: label, tone: 'neutral' }
+  }
+  return undefined
 }
 
 function legacyToken(item: Record<string, unknown>) {
@@ -134,6 +154,7 @@ async function discover(origin: string, token: string, active: () => boolean) {
     const maxTokens = typeof entry.max_tokens === 'number' && Number.isSafeInteger(entry.max_tokens) && entry.max_tokens > 0
       ? entry.max_tokens : undefined
     const reasoningEfforts = parseReasoningEfforts(entry.reasoning_efforts, protocol)
+    const badge = parsePriceBadge(entry.price_badge)
 
     const profile: ModelProfile = {
       id,
@@ -142,6 +163,7 @@ async function discover(origin: string, token: string, active: () => boolean) {
       ...(contextWindow === undefined ? {} : { contextWindow }),
       ...(maxTokens === undefined ? {} : { maxTokens }),
       ...(reasoningEfforts === undefined ? {} : { reasoningEfforts }),
+      ...(badge === undefined ? {} : { badge }),
     }
     const list = byProtocol.get(protocol) ?? []
     list.push(profile)
