@@ -27,8 +27,10 @@ export interface SelectOptionGroup {
 export interface SelectOption {
   readonly id: string
   readonly label: string
-  /** Optional short marker rendered as a superscript beside the label. */
+  /** Optional short marker rendered as a superscript beside the label, or as a pill Tag when {@link badgeTone} is set. */
   readonly badge?: string
+  /** Optional Tag tone; when provided alongside {@link badge}, renders the badge as a pill Tag matching ModelSelect. */
+  readonly badgeTone?: 'neutral' | 'info' | 'success' | 'warning'
   readonly detail?: string
   /** Equal group names share a sticky heading; groups retain first-occurrence order. */
   readonly group?: SelectOptionGroup

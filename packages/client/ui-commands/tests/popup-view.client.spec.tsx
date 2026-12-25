@@ -184,6 +184,15 @@ describe('PopupSelectView', () => {
     expect(row.querySelector('sup')?.textContent).toBe('EXP')
   })
 
+  it('renders an option badge as a Tag pill when badgeTone is provided', async () => {
+    await mountOpen({
+      options: () => Promise.resolve([{ id: 'm1', label: 'MiniMax-M4', badge: '0.71x', badgeTone: 'neutral' }]),
+    })
+    const row = screen.getByRole('option', { name: 'MiniMax-M4 0.71x' })
+    expect(row.querySelector('sup')).toBeNull()
+    expect(row.textContent).toContain('0.71x')
+  })
+
   it('typing filters rows locally and rebases the highlight', async () => {
     const options = vi.fn(() => Promise.resolve(OPTIONS))
     const { search } = await mountOpen({ options })

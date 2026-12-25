@@ -1,7 +1,8 @@
 /** Dianzi artwork and account surfaces. Passwords stay on the platform origin. */
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { IconUserOutlineRegular, Menu, MenuItemButton, Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { IconUserOutlineRegular, Menu, MenuItemButton, Modal, Tag } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { HeroFrameOwnerProps } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type { ModelLabelOwner } from '@deepseek-ai/dsh-client-ui-model-selection/client'
 import type { SidebarBrandMarkOwnerProps, SidebarFooterActionOwnerProps } from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import logo from './assets/dianzi.svg'
@@ -34,6 +35,29 @@ export function BrandName({ t }: Copy) {
  */
 export function HomeHeading({ t }: Copy) {
   return <span>{t('heading')}</span>
+}
+
+/**
+ * Render catalog price badges only inside the selectable model list, keeping
+ * the composer trigger and root-menu current value compact.
+ * @param props - Model label owner props plus the active locale text resolver.
+ * @returns Model name with an optional trailing price badge in list options.
+ */
+export function ModelLabel({
+  model,
+  placement,
+  resolveText,
+}: ModelLabelOwner & { resolveText: (text: NonNullable<ModelLabelOwner['model']['badge']>['text']) => string }) {
+  if (placement !== 'option' || model.badge === undefined) {
+    return <>{model.name}</>
+  }
+  return (
+    <span className={css.modelLabel}>
+      <span className={css.modelLabelText}>{model.name}</span>
+      {' '}
+      <Tag className={css.modelBadge} tone={model.badge.tone}>{resolveText(model.badge.text)}</Tag>
+    </span>
+  )
 }
 
 /**

@@ -6,7 +6,7 @@ import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import { apply, inject } from '../src/client/index.ts'
 import { AccountSettings, desktopAccount } from '../src/client/AccountSettings.tsx'
 import { dictionaries } from '../src/client/locales.ts'
-import { BrandMark } from '../src/client/Brand.tsx'
+import { BrandMark, ModelLabel } from '../src/client/Brand.tsx'
 import { apply as hostApply } from '../src/index.ts'
 
 afterEach(() => {
@@ -80,6 +80,27 @@ describe('official browser-brand plugin', () => {
     expect(mark.container.querySelector('img')?.width).toBe(64)
     mark.rerender(<BrandMark size={24} />)
     expect(mark.container.querySelector('img')?.width).toBe(24)
+  })
+
+  it('renders model price badges only in selectable option rows, never in trigger or root menu', () => {
+    const provider = { id: 'dianzi-harness', name: '点子开工' }
+    const model = {
+      id: 'deepseek-chat',
+      name: 'DeepSeek Chat',
+      badge: { text: { en: 'Free', zh: '免费' }, tone: 'success' as const },
+    }
+    const resolveText = (text: string | { readonly en: string; readonly [locale: string]: string }) =>
+      typeof text === 'string' ? text : text.zh ?? text.en
+
+    const view = render(<ModelLabel provider={provider} model={model} placement="option" selected={false} resolveText={resolveText} />)
+    expect(view.container.textContent).toContain('DeepSeek Chat')
+    expect(view.container.textContent).toContain('免费')
+
+    view.rerender(<ModelLabel provider={provider} model={model} placement="trigger" selected resolveText={resolveText} />)
+    expect(view.container.textContent).toBe('DeepSeek Chat')
+
+    view.rerender(<ModelLabel provider={provider} model={model} placement="menu" selected resolveText={resolveText} />)
+    expect(view.container.textContent).toBe('DeepSeek Chat')
   })
 
   it('registers desktop account section and sidebar launcher when window.dianziAccount is present', async () => {
