@@ -3,14 +3,20 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createElectronBuilderConfig } from './electron-builder-config.mjs'
 
-const config = createElectronBuilderConfig()
 const root = join(import.meta.dirname, '..')
 const dianziVersion = process.env.DSH_DIANZI_VERSION?.trim()
   || JSON.parse(readFileSync(join(root, 'dianzi-version.json'), 'utf8')).version
 const productName = process.env.DSH_DIANZI_PRODUCT_NAME?.trim() || '点子开工'
 const artifactPrefix = process.env.DSH_DIANZI_ARTIFACT_PREFIX?.trim() || 'dianzi-harness'
+const isBeta = artifactPrefix.endsWith('-beta')
+const builderEnv = {
+  ...process.env,
+  DSH_DESKTOP_APP_ID: process.env.DSH_DESKTOP_APP_ID?.trim()
+    || (isBeta ? 'com.dianzikaigong.harness.beta' : 'com.dianzikaigong.harness'),
+}
+const config = createElectronBuilderConfig(builderEnv)
 config.productName = productName
-config.protocols = [{ name: productName, schemes: ['dsh'] }]
+config.protocols = [{ name: productName, schemes: [isBeta ? 'dianzi-beta' : 'dianzi'] }]
 config.extraMetadata.name = artifactPrefix
 config.extraMetadata.productName = productName
 config.extraMetadata.author = { name: '点子开工' }
