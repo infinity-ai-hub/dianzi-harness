@@ -1,6 +1,7 @@
 /** Electron shell: desktop project ownership, custom protocol, windows, and lifecycle. */
 
 import { installDianzi } from './dianzi.ts'
+import { resolveDianziIdentity } from './dianzi-home.ts'
 import { checkDianziUpdate } from './dianzi-update.ts'
 import { installFileActions } from './file-actions.ts'
 import { existsSync } from 'node:fs'
@@ -104,6 +105,15 @@ let backendReady = false
 /** Error-level console output of the primary window, attached to crash reports. */
 const rendererConsole = new RendererConsoleTail()
 
+// Isolate packaged Dianzi Desktop user data from DeepSeek Harness (~/.dsh) before any
+// path resolution, crash recovery, login-shell probe, or Host launch runs.
+const dianziIdentity = app.isPackaged ? resolveDianziIdentity({ appName: app.getName() }) : undefined
+if (dianziIdentity !== undefined) {
+  process.env.DSH_HOME = dianziIdentity.homeDir
+  if (process.platform === 'win32') app.setAppUserModelId(dianziIdentity.appId)
+}
+const protocolScheme = dianziIdentity?.protocolScheme ?? 'dsh'
+
 // Platform-conventional logs directory (macOS ~/Library/Logs/<name>, otherwise under userData);
 // set before ready so the first fatal report already resolves under it.
 app.setAppLogsPath()
@@ -122,7 +132,10 @@ function brandedLocale(locale: ReturnType<typeof resolveDesktopLocale>) {
   const productName = '点子开工'
   const messages = { ...locale.messages }
   for (const key of Object.keys(messages) as (keyof typeof messages)[]) {
-    messages[key] = messages[key].replaceAll('DeepSeek Harness', productName)
+    messages[key] = messages[key]
+      .replaceAll('DeepSeek Harness', productName)
+      .replace(/(?<![A-Za-z0-9_-])dsh(?![A-Za-z0-9_-])/gu, 'dianzi')
+      .replace(/(?<![A-Za-z0-9_-])DSH(?![A-Za-z0-9_-])/gu, productName)
   }
   return { ...locale, messages }
 }
@@ -1778,7 +1791,7 @@ async function main(): Promise<void> {
       console.warn('Could not register the Linux AppImage desktop entry. Check desktop-file-utils (update-desktop-database) and XDG data directory permissions.', error)
     })
     await appImageWork
-  } else if (app.isPackaged || process.env.DSH_DESKTOP_DEV_APP === '1') app.setAsDefaultProtocolClient('dsh')
+  } else if (app.isPackaged || process.env.DSH_DESKTOP_DEV_APP === '1') app.setAsDefaultProtocolClient(protocolScheme)
 
   focusPrimaryWindow = (secondLaunch = false) => {
     if (quitting) return
@@ -1809,7 +1822,7 @@ async function main(): Promise<void> {
 
   app.on('open-url', (event, url) => {
     event.preventDefault()
-    if (url === 'dsh://open' || url === 'dsh://open/') focusPrimaryWindow()
+    if (url === `${protocolScheme}://open` || url === `${protocolScheme}://open/`) focusPrimaryWindow()
   })
 
   app.on('activate', (_event, hasVisibleWindows) => {

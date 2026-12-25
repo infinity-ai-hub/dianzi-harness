@@ -12,7 +12,26 @@ while [ -L "$launcher" ]; do
 done
 resources=$(CDPATH= cd -- "$(dirname -- "$launcher")/../../.." && pwd -P)
 case "$(uname -s)" in
-  Linux) executable="$resources/../deepseek-harness" ;;
-  *) executable="$resources/../MacOS/DeepSeek Harness" ;;
+  Linux) executable="$resources/../dianzi-harness" ;;
+  *)
+    if [ -x "$resources/../MacOS/点子开工-Beta" ]; then
+      executable="$resources/../MacOS/点子开工-Beta"
+    elif [ -x "$resources/../MacOS/点子开工" ]; then
+      executable="$resources/../MacOS/点子开工"
+    else
+      executable="$resources/../MacOS/DeepSeek Harness"
+    fi
+    ;;
 esac
+if [ -z "${DSH_HOME:-}" ]; then
+  if [ -n "${DIANZI_HOME:-}" ]; then
+    DSH_HOME="$DIANZI_HOME"
+  else
+    case "$executable" in
+      *-Beta) DSH_HOME="$HOME/.dianzi-beta" ;;
+      *) DSH_HOME="$HOME/.dianzi" ;;
+    esac
+  fi
+  export DSH_HOME
+fi
 ELECTRON_RUN_AS_NODE=1 exec "$executable" --expose-internals "$resources/app.asar/dsh/node_modules/@deepseek-ai/dsh-desktop-host/lib/cli.js" "$@"
