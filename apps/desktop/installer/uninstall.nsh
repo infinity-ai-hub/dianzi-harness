@@ -42,7 +42,12 @@ Function un.BeginCleanup
     SetErrorLevel 2
     Quit
   ${EndIf}
-  ReadEnvStr $UnHome DSH_HOME
+  ReadEnvStr $UnHome DIANZI_HOME
+  ClearErrors
+  ${If} $UnHome == ""
+    ReadEnvStr $UnHome DSH_HOME
+    ClearErrors
+  ${EndIf}
   System::Call '$PLUGINSDIR\window-frame.dll::UninstallPrepare(p $UnSession, w "$INSTDIR", w "$UnHome") i.r0 ?c'
   ${If} $0 != 0
     StrCpy $UnMode 4
@@ -127,7 +132,12 @@ Function un.CleanData
     Return
   ${EndIf}
   ; Only a DSH_HOME published as a Windows environment variable is visible here.
-  ReadEnvStr $UnHome DSH_HOME
+  ReadEnvStr $UnHome DIANZI_HOME
+  ClearErrors
+  ${If} $UnHome == ""
+    ReadEnvStr $UnHome DSH_HOME
+    ClearErrors
+  ${EndIf}
   ClearErrors
   StrCpy $UnTarget "$APPDATA\${PRODUCT_FILENAME}"
   Call un.RemoveData
@@ -143,8 +153,8 @@ FunctionEnd
 
 ; Upgrade replacement retains integrations; KEEP_APP_DATA controls only user data.
 !define /ifndef DSH_COMMAND_ENVIRONMENT_KEY "Environment"
-!define /ifndef DSH_COMMAND_OWNER_KEY "Software\DeepSeekHarness\Command"
-!define /ifndef DSH_PROTOCOL_KEY "Software\Classes\dsh"
+!define /ifndef DSH_COMMAND_OWNER_KEY "Software\DianziHarness\Command"
+!define /ifndef DSH_PROTOCOL_KEY "Software\Classes\dianzi"
 !define /ifndef DSH_COMMAND_MUTEX "default"
 Function un.CleanRegistration
   ${If} ${isUpdated}
