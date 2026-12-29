@@ -17,6 +17,15 @@ import type { ObservableSnapshot, SnapshotStore } from '@deepseek-ai/dsh-client-
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { ModelCatalogDirectory } from './catalog.ts'
 
+declare global {
+  interface Window {
+    /** Optional Dianzi Desktop analytics bridge exposed by the Electron preload. */
+    dianziAnalytics?: {
+      trackModelSelect?: (provider: string, model: string) => void
+    }
+  }
+}
+
 /** Directory snapshot both entries render from. */
 export interface ModelDirectoryState {
   /** Saved selection, retained even when its provider or model leaves the catalog. */
@@ -121,14 +130,15 @@ export class ModelDirectory {
       })
       return result
     }
-    if (previous !== null) {
-      const from = `${previous.provider}/${previous.model}`
-      const to = `${selection.provider}/${selection.model}`
-      if (from !== to) this.track?.('model_switch', { ...this.isBlank() ? {} : { session_id: this.sessionId }, switch_from: from, switch_to: to })
-      if (from === to && previousEffort !== nextEffort) this.track?.('thinking_level_switch', {
-        ...this.isBlank() ? {} : { session_id: this.sessionId }, model_name: to, switch_from: previousEffort ?? 'default', switch_to: nextEffort ?? 'default',
-      })
+    const to = `${selection.provider}/${selection.model}`
+    const from = previous === null ? undefined : `${previous.provider}/${previous.model}`
+    if (from !== to) {
+      if (typeof window !== 'undefined') window.dianziAnalytics?.trackModelSelect?.(selection.provider, selection.model)
+      if (from !== undefined) this.track?.('model_switch', { ...this.isBlank() ? {} : { session_id: this.sessionId }, switch_from: from, switch_to: to })
     }
+    if (from === to && previousEffort !== nextEffort) this.track?.('thinking_level_switch', {
+      ...this.isBlank() ? {} : { session_id: this.sessionId }, model_name: to, switch_from: previousEffort ?? 'default', switch_to: nextEffort ?? 'default',
+    })
     this.store.update((s) => { s.status = 'ready'; s.pending = null; s.error = null })
     this.syncInputs()
     return { ok: true, value: undefined }
