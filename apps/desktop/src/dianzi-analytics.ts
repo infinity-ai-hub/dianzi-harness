@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { release as osRelease } from 'node:os'
 import { join } from 'node:path'
-import { gt, valid } from 'semver'
+import { gt, prerelease, valid } from 'semver'
 
 /** Default GA4 Measurement ID for the Dianzi Desktop stream (`dianzikg-desktop`). */
 export const DEFAULT_GA4_MEASUREMENT_ID = 'G-HGNV0KEJJ3'
@@ -34,6 +34,8 @@ export interface DianziAnalyticsOptions {
   readonly appVersion: string
   /** Whether the desktop app is running as a packaged build. */
   readonly isPackaged: boolean
+  /** Whether the desktop app is a beta/test channel build (disables default GA reporting). */
+  readonly isBeta?: boolean
   /** Optional platform override (defaults to `process.platform`). */
   readonly platform?: NodeJS.Platform
   /** Optional OS version override (defaults to `os.release()`). */
@@ -137,7 +139,9 @@ export function createDianziAnalytics(options: DianziAnalyticsOptions): DianziAn
   const enabledFlag = parseBoolFlag(env.DSH_DIANZI_GA4_ENABLED)
   const measurementId = env.DSH_DIANZI_GA4_MEASUREMENT_ID?.trim() || DEFAULT_GA4_MEASUREMENT_ID
   const apiSecret = env.DSH_DIANZI_GA4_API_SECRET?.trim() || DEFAULT_GA4_API_SECRET
-  const enabled = (enabledFlag ?? options.isPackaged) && measurementId !== '' && apiSecret !== ''
+  const isPrerelease = prerelease(options.appVersion.trim()) !== null
+  const isTestBuild = options.isBeta === true || isPrerelease
+  const enabled = (enabledFlag ?? (options.isPackaged && !isTestBuild)) && measurementId !== '' && apiSecret !== ''
   const debug = parseBoolFlag(env.DSH_DIANZI_GA4_DEBUG) === true
   const osType = normalizeOsType(options.platform ?? process.platform)
   const osVersion = options.osVersion ?? osRelease()

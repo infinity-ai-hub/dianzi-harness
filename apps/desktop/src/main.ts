@@ -968,6 +968,7 @@ async function main(): Promise<void> {
     userDataDir: app.getPath('userData'),
     appVersion: app.getVersion(),
     isPackaged: app.isPackaged,
+    isBeta: dianziIdentity?.isBeta === true,
   })
   installDianzi(assertMainApplication, () => welcomeBackend?.models, dianziAnalytics)
   installFileActions(assertMainApplication, () => hostUrl)

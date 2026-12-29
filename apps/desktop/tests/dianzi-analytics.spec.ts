@@ -193,6 +193,31 @@ describe('createDianziAnalytics', () => {
     await devTracker.trackStartup()
     expect(devRecorder.sent).toHaveLength(0)
 
+    const betaRecorder = createFetchRecorder()
+    const betaTracker = createDianziAnalytics({
+      userDataDir: makeTempDir(),
+      appVersion: '0.3.0',
+      isPackaged: true,
+      isBeta: true,
+      env: {},
+      fetchImpl: betaRecorder.fetchMock,
+    })
+    expect(betaTracker.enabled).toBe(false)
+    await betaTracker.trackStartup()
+    expect(betaRecorder.sent).toHaveLength(0)
+
+    const prereleaseRecorder = createFetchRecorder()
+    const prereleaseTracker = createDianziAnalytics({
+      userDataDir: makeTempDir(),
+      appVersion: '0.3.0-beta.1',
+      isPackaged: true,
+      env: {},
+      fetchImpl: prereleaseRecorder.fetchMock,
+    })
+    expect(prereleaseTracker.enabled).toBe(false)
+    await prereleaseTracker.trackStartup()
+    expect(prereleaseRecorder.sent).toHaveLength(0)
+
     const failRecorder = createFetchRecorder(false)
     const retry1 = createDianziAnalytics({
       userDataDir,
