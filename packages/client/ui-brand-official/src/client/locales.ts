@@ -9,6 +9,7 @@ export const dictionaries = {
     composerLoginTitle: '登录点子开工，开始对话', composerLoginDesc: '登录后自动同步可用模型，即可开始对话',
     quotaValidity: '额度有效期为 1 年', supportedPayments: '支持支付方式', bankCard: '银行卡', termsNotice: '购买即同意平台 {terms}', termsOfService: '服务条款',
     quotaInsufficient: '当前账户余额不足以完成当前任务，请先完成充值后再继续。',
+    contactUs: '联系我们', contactIntro: '如有任何问题、建议或商务合作需求，欢迎通过以下方式联系我们。', contactEmail: '联系邮箱', copyEmail: '复制邮箱', emailCopied: '已复制',
   },
   en: {
     synced: 'Models synced: {count}',
@@ -19,6 +20,7 @@ export const dictionaries = {
     composerLoginTitle: 'Sign in to Dianzi to start chatting', composerLoginDesc: 'Available models sync automatically after you sign in.',
     quotaValidity: 'Balance is valid for 1 year', supportedPayments: 'Supported payment methods', bankCard: 'Bank card', termsNotice: 'By purchasing, you agree to the platform {terms}.', termsOfService: 'Terms of Service',
     quotaInsufficient: 'Your account balance is insufficient to complete this task. Please top up before continuing.',
+    contactUs: 'Contact us', contactIntro: 'For questions, feedback, or business inquiries, reach out to us below.', contactEmail: 'Contact email', copyEmail: 'Copy email', emailCopied: 'Copied',
   },
   ja: {
     synced: '{count} 件のモデルを同期しました',
@@ -29,6 +31,7 @@ export const dictionaries = {
     composerLoginTitle: 'ログインして会話を始めましょう', composerLoginDesc: 'ログインすると利用可能なモデルが自動で同期されます。',
     quotaValidity: '残高の有効期限は 1 年間です', supportedPayments: '対応する支払い方法', bankCard: 'カード', termsNotice: '購入によりプラットフォームの{terms}に同意したものとみなされます。', termsOfService: '利用規約',
     quotaInsufficient: '現在のタスクを完了するにはアカウント残高が不足しています。チャージしてから続行してください。',
+    contactUs: 'お問い合わせ', contactIntro: 'ご質問・ご要望・ビジネスに関するお問い合わせは、以下よりご連絡ください。', contactEmail: 'お問い合わせメール', copyEmail: 'メールをコピー', emailCopied: 'コピーしました',
   },
   es: {
     synced: 'Modelos sincronizados: {count}',
@@ -39,6 +42,7 @@ export const dictionaries = {
     composerLoginTitle: 'Inicia sesión para empezar a chatear', composerLoginDesc: 'Los modelos disponibles se sincronizan automáticamente al iniciar sesión.',
     quotaValidity: 'El saldo es válido durante 1 año', supportedPayments: 'Métodos de pago admitidos', bankCard: 'Tarjeta', termsNotice: 'Al comprar, aceptas los {terms} de la plataforma.', termsOfService: 'Términos de servicio',
     quotaInsufficient: 'Tu saldo es insuficiente para completar esta tarea. Recarga antes de continuar.',
+    contactUs: 'Contáctanos', contactIntro: 'Para preguntas, comentarios o consultas comerciales, contáctanos a continuación.', contactEmail: 'Correo de contacto', copyEmail: 'Copiar correo', emailCopied: 'Copiado',
   },
   fr: {
     synced: 'Modèles synchronisés : {count}',
@@ -49,6 +53,7 @@ export const dictionaries = {
     composerLoginTitle: 'Connectez-vous pour commencer à discuter', composerLoginDesc: 'Les modèles disponibles se synchronisent automatiquement après connexion.',
     quotaValidity: 'Le solde est valable 1 an', supportedPayments: 'Moyens de paiement pris en charge', bankCard: 'Carte bancaire', termsNotice: 'En achetant, vous acceptez les {terms} de la plateforme.', termsOfService: 'Conditions d’utilisation',
     quotaInsufficient: 'Votre solde est insuffisant pour terminer cette tâche. Rechargez avant de continuer.',
+    contactUs: 'Nous contacter', contactIntro: 'Pour toute question, suggestion ou demande commerciale, contactez-nous ci-dessous.', contactEmail: 'E-mail de contact', copyEmail: 'Copier l’e-mail', emailCopied: 'Copié',
   },
   de: {
     synced: 'Synchronisierte Modelle: {count}',
@@ -59,6 +64,7 @@ export const dictionaries = {
     composerLoginTitle: 'Melde dich an, um zu chatten', composerLoginDesc: 'Verfügbare Modelle werden nach der Anmeldung automatisch synchronisiert.',
     quotaValidity: 'Das Guthaben ist 1 Jahr gültig', supportedPayments: 'Unterstützte Zahlungsmethoden', bankCard: 'Bankkarte', termsNotice: 'Mit dem Kauf stimmst du den {terms} der Plattform zu.', termsOfService: 'Nutzungsbedingungen',
     quotaInsufficient: 'Dein Guthaben reicht für diese Aufgabe nicht aus. Bitte lade dein Guthaben auf, bevor du fortfährst.',
+    contactUs: 'Kontakt', contactIntro: 'Bei Fragen, Feedback oder geschäftlichen Anfragen erreichst du uns unten.', contactEmail: 'Kontakt-E-Mail', copyEmail: 'E-Mail kopieren', emailCopied: 'Kopiert',
   },
   ru: {
     synced: 'Синхронизировано моделей: {count}',
@@ -69,6 +75,7 @@ export const dictionaries = {
     composerLoginTitle: 'Войдите, чтобы начать диалог', composerLoginDesc: 'Доступные модели автоматически синхронизируются после входа.',
     quotaValidity: 'Срок действия баланса — 1 год', supportedPayments: 'Поддерживаемые способы оплаты', bankCard: 'Банковская карта', termsNotice: 'Совершая покупку, вы принимаете {terms} платформы.', termsOfService: 'Условия использования',
     quotaInsufficient: 'Недостаточно средств для завершения задачи. Пополните баланс, чтобы продолжить.',
+    contactUs: 'Связаться с нами', contactIntro: 'По вопросам, предложениям или сотрудничеству свяжитесь с нами ниже.', contactEmail: 'Контактная почта', copyEmail: 'Скопировать почту', emailCopied: 'Скопировано',
   },
   pt: {
     synced: 'Modelos sincronizados: {count}',
@@ -79,6 +86,7 @@ export const dictionaries = {
     composerLoginTitle: 'Entre para começar a conversar', composerLoginDesc: 'Os modelos disponíveis são sincronizados automaticamente após o login.',
     quotaValidity: 'O saldo é válido por 1 ano', supportedPayments: 'Formas de pagamento aceitas', bankCard: 'Cartão', termsNotice: 'Ao comprar, você concorda com os {terms} da plataforma.', termsOfService: 'Termos de Serviço',
     quotaInsufficient: 'Seu saldo é insuficiente para concluir esta tarefa. Recarregue antes de continuar.',
+    contactUs: 'Fale conosco', contactIntro: 'Para dúvidas, sugestões ou parcerias comerciais, entre em contato abaixo.', contactEmail: 'E-mail de contato', copyEmail: 'Copiar e-mail', emailCopied: 'Copiado',
   },
 }
 

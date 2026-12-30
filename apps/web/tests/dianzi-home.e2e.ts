@@ -63,6 +63,33 @@ describe('Dianzi home in the default web profile', () => {
     await input.fill('')
   })
 
+  it('uses Dianzi palette colors for the composer primary button and its hover state in both themes', async () => {
+    const settings = scaffold.ctx.get('settings')!
+    const input = page.locator('[data-composer-input]')
+    const send = page.getByRole('button', { name: '发送消息' })
+    await input.fill('测试按钮配色')
+    await expect.poll(() => send.isDisabled()).toBe(false)
+    try {
+      await settings.update('ui-theme', { preference: 'light' })
+      await expect.poll(() => page.locator('body').getAttribute('data-ds-dark-theme')).toBeNull()
+      await page.mouse.move(0, 0)
+      await expect.poll(() => send.evaluate(node => getComputedStyle(node).backgroundColor)).toBe('rgb(216, 60, 0)')
+      await send.hover()
+      await expect.poll(() => send.evaluate(node => getComputedStyle(node).backgroundColor)).toBe('rgb(255, 69, 0)')
+      await settings.update('ui-theme', { preference: 'dark' })
+      await expect.poll(() => page.locator('body').getAttribute('data-ds-dark-theme')).toBe('')
+      await page.mouse.move(0, 0)
+      await expect.poll(() => send.evaluate(node => getComputedStyle(node).backgroundColor)).toBe('rgb(255, 130, 84)')
+      await send.hover()
+      await expect.poll(() => send.evaluate(node => getComputedStyle(node).backgroundColor)).toBe('rgb(255, 117, 67)')
+    } finally {
+      await page.mouse.move(0, 0)
+      await input.fill('')
+      await settings.update('ui-theme', { preference: 'light' })
+      await expect.poll(() => page.locator('body').getAttribute('data-ds-dark-theme')).toBeNull()
+    }
+  })
+
   it('resumes the wallet after desktop sign-in and requests payment only after confirmation', async () => {
     await page.addInitScript(() => {
       let active = false

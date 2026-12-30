@@ -317,6 +317,9 @@ export function apply(ctx: ClientContext): void {
     order: 20,
     label: () => ctx.locale.bind('settings.agentPreset')('nav'),
     locale: 'settings.agentPreset',
+    children: {
+      'settings.agentPreset.top': { kind: 'list', scope: 'root' },
+    },
     inject: sectionInjected,
   }, AgentPresetSection))
 }

@@ -5,6 +5,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import { apply, inject } from '../src/client/index.ts'
 import { AccountSettings, desktopAccount } from '../src/client/AccountSettings.tsx'
+import { CONTACT_EMAIL, ContactSettings } from '../src/client/ContactSettings.tsx'
 import { dictionaries } from '../src/client/locales.ts'
 import { BrandMark, ModelLabel } from '../src/client/Brand.tsx'
 import { apply as hostApply } from '../src/index.ts'
@@ -118,6 +119,7 @@ describe('official browser-brand plugin', () => {
         'conversation.hero.headline': { kind: 'hoc', scope: 'root' },
         'conversation.hero.brand.mark': { kind: 'single', scope: 'root' },
         'settings.section': { kind: 'list', scope: 'root' },
+        'settings.section.icon': { kind: 'list', scope: 'root', inline: true },
         'settings.launcher': { kind: 'single', scope: 'root' },
         'settings.action': { kind: 'list', scope: 'root' },
         'conversation.composer.bar': { kind: 'single', scope: 'session-maybe' },
@@ -125,11 +127,26 @@ describe('official browser-brand plugin', () => {
     } as never, () => null)
     const fiber = ctx.plugin({ inject: [...inject], apply })
     await fiber.await()
-    expect(slots.entries('settings.section')).toHaveLength(1)
+    expect(slots.entries('settings.section').map(entry => entry.options.id)).toEqual(['account', 'contact'])
+    expect(slots.entries('settings.section.icon').map(entry => entry.options.id)).toEqual(['contact'])
     expect(slots.entries('settings.launcher')).toHaveLength(1)
     expect(slots.entries('settings.action')).toHaveLength(1)
     await vi.waitFor(() => expect(slots.entries('conversation.composer.bar')).toHaveLength(1))
     await fiber.dispose()
+  })
+
+  it('renders the Contact us settings section with contact email and clipboard copy', async () => {
+    const writeText = vi.fn(async () => {})
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    const t = (key: string) => (key in dictionaries.zh ? dictionaries.zh[key as keyof typeof dictionaries.zh] : key)
+    render(<ContactSettings t={t} close={() => {}} />)
+
+    expect(screen.getByRole('heading', { name: '联系我们' })).toBeTruthy()
+    const emailLink = screen.getByRole<HTMLAnchorElement>('link', { name: CONTACT_EMAIL })
+    expect(emailLink.getAttribute('href')).toBe(`mailto:${CONTACT_EMAIL}`)
+    fireEvent.click(screen.getByRole('button', { name: '复制邮箱' }))
+    await vi.waitFor(() => { expect(writeText).toHaveBeenCalledWith(CONTACT_EMAIL) })
+    expect(await screen.findByRole('button', { name: '已复制' })).toBeTruthy()
   })
 
   it('shows user email, USD balance without credits, and sign-out without orders or usage in AccountSettings', async () => {
