@@ -4,8 +4,10 @@ import { isDeepStrictEqual } from 'node:util'
 const tokenName = 'dianzi-harness'
 const ref = 'DSH_DIANZI_HARNESS_API_KEY'
 const ns = 'llm-pi-ai'
+const mediaNs = 'tool-media'
 
 type SupportedProtocol = 'openai-completions' | 'openai-responses' | 'anthropic-messages' | 'google-generative-ai'
+type SupportedMediaProtocol = 'openai-image' | 'google-gemini-image' | 'openai-video'
 
 const ROUTES: Record<SupportedProtocol, { readonly key: string; readonly baseURL: (origin: string) => string }> = {
   'openai-completions': { key: 'dianzi-harness', baseURL: origin => origin + '/v1' },
@@ -34,6 +36,72 @@ interface ModelProfile {
   readonly maxTokens?: number
   readonly reasoningEfforts?: Record<string, string>
   readonly badge?: ModelBadge
+}
+
+interface MediaModelProfile {
+  readonly id: string
+  readonly name?: string
+  readonly mediaType: 'image' | 'video'
+  readonly protocol: SupportedMediaProtocol
+  readonly capabilities: readonly string[]
+  readonly priceBadge?: ModelBadge
+}
+
+interface MediaCatalogDiscovery {
+  readonly models: readonly MediaModelProfile[]
+  readonly defaultImageModel: string
+  readonly defaultVideoModel: string
+}
+
+function isSupportedMediaProtocol(value: unknown): value is SupportedMediaProtocol {
+  return value === 'openai-image' || value === 'google-gemini-image' || value === 'openai-video'
+}
+
+function parseMediaCatalog(raw: unknown): MediaCatalogDiscovery | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined
+  const data = raw as Record<string, unknown>
+  if (!Array.isArray(data.models)) return undefined
+
+  const seen = new Set<string>()
+  const models: MediaModelProfile[] = []
+  for (const rawEntry of data.models) {
+    if (!rawEntry || typeof rawEntry !== 'object' || Array.isArray(rawEntry)) continue
+    const entry = rawEntry as Record<string, unknown>
+    const id = typeof entry.id === 'string' ? entry.id.trim() : ''
+    if (!id || seen.has(id)) continue
+    const mediaType = entry.media_type === 'image' || entry.media_type === 'video' ? entry.media_type : undefined
+    const protocol = isSupportedMediaProtocol(entry.protocol) ? entry.protocol : undefined
+    if (!mediaType || !protocol) continue
+
+    seen.add(id)
+    const name = typeof entry.name === 'string' && entry.name.trim() && entry.name.trim() !== id
+      ? entry.name.trim() : undefined
+    const capabilities = Array.isArray(entry.capabilities)
+      ? entry.capabilities.filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+      : []
+    const priceBadge = parsePriceBadge(entry.price_badge)
+    models.push({
+      id,
+      ...(name === undefined ? {} : { name }),
+      mediaType,
+      protocol,
+      capabilities,
+      ...(priceBadge === undefined ? {} : { priceBadge }),
+    })
+  }
+
+  const defaultImageRaw = typeof data.default_image_model === 'string' ? data.default_image_model.trim() : ''
+  const defaultVideoRaw = typeof data.default_video_model === 'string' ? data.default_video_model.trim() : ''
+  const imageIds = new Set(models.filter(item => item.mediaType === 'image').map(item => item.id))
+  const videoIds = new Set(models.filter(item => item.mediaType === 'video').map(item => item.id))
+  const defaultImageModel = imageIds.has(defaultImageRaw)
+    ? defaultImageRaw
+    : (models.find(item => item.mediaType === 'image')?.id ?? '')
+  const defaultVideoModel = videoIds.has(defaultVideoRaw)
+    ? defaultVideoRaw
+    : (models.find(item => item.mediaType === 'video')?.id ?? '')
+
+  return { models, defaultImageModel, defaultVideoModel }
 }
 
 function object(value: unknown): Record<string, unknown> {
@@ -185,7 +253,15 @@ async function discover(origin: string, token: string, active: () => boolean) {
     ? { provider: preferredRoute, model: preferredId }
     : firstSelection
 
-  return { secret, byProtocol, count: seen.size, routeByModelId, defaultSelection }
+  let rawMedia: unknown
+  try {
+    rawMedia = await request('/v1/harness/media-models', undefined, secret)
+  } catch (_mediaDiscoverError) {
+    // Gracefully degrade when connecting to an older gateway without /v1/harness/media-models.
+  }
+  const mediaCatalog = parseMediaCatalog(rawMedia)
+
+  return { secret, byProtocol, count: seen.size, routeByModelId, defaultSelection, mediaCatalog }
 }
 
 /**
@@ -207,15 +283,20 @@ export function dianziModels(invoke: Invoke, setDefaultModel?: SetDefaultModel) 
   async function read() {
     const { namespaces } = object(await rpc('settings', 'describe', {}))
     if (!Array.isArray(namespaces)) throw new Error('Missing model settings')
-    const section = namespaces.map(object).find(item => item.ns === ns)
+    const all = namespaces.map(object)
+    const section = all.find(item => item.ns === ns)
     if (!section || !Number.isSafeInteger(section.revision)) throw new Error('Missing adapter')
     const providers = object(object(section.value).providers ?? {})
-    return { providers, expectedRevision: section.revision }
+    const mediaSection = all.find(item => item.ns === mediaNs)
+    const media = mediaSection && Number.isSafeInteger(mediaSection.revision)
+      ? { value: object(mediaSection.value ?? {}), expectedRevision: mediaSection.revision as number }
+      : undefined
+    return { providers, expectedRevision: section.revision, media }
   }
   const unset = () => rpc('credentials', 'unset', { ref })
   return {
     sync: (origin: string, token: string, active: () => boolean) => run(async () => {
-      const { providers: existingProviders, expectedRevision } = await read()
+      const { providers: existingProviders, expectedRevision, media: existingMedia } = await read()
       for (const [protocol, route] of Object.entries(ROUTES) as [SupportedProtocol, typeof ROUTES[SupportedProtocol]][]) {
         const previous = existingProviders[route.key]
         if (previous !== undefined) {
@@ -265,6 +346,39 @@ export function dianziModels(invoke: Invoke, setDefaultModel?: SetDefaultModel) 
         }
       }
 
+      if (existingMedia && catalog.mediaCatalog) {
+        const mediaOps: Record<string, unknown>[] = []
+        const nextModels = catalog.mediaCatalog.models
+        if (!isDeepStrictEqual(existingMedia.value.models, nextModels)) {
+          mediaOps.push({ op: 'set', path: ['models'], value: nextModels })
+        }
+        const imageIds = new Set(nextModels.filter(item => item.mediaType === 'image').map(item => item.id))
+        const videoIds = new Set(nextModels.filter(item => item.mediaType === 'video').map(item => item.id))
+        const currentDefaultImage = typeof existingMedia.value.defaultImageModel === 'string'
+          ? existingMedia.value.defaultImageModel.trim() : ''
+        const nextDefaultImage = currentDefaultImage && imageIds.has(currentDefaultImage)
+          ? currentDefaultImage
+          : catalog.mediaCatalog.defaultImageModel
+        if (existingMedia.value.defaultImageModel !== nextDefaultImage) {
+          mediaOps.push({ op: 'set', path: ['defaultImageModel'], value: nextDefaultImage })
+        }
+        const currentDefaultVideo = typeof existingMedia.value.defaultVideoModel === 'string'
+          ? existingMedia.value.defaultVideoModel.trim() : ''
+        const nextDefaultVideo = currentDefaultVideo && videoIds.has(currentDefaultVideo)
+          ? currentDefaultVideo
+          : catalog.mediaCatalog.defaultVideoModel
+        if (existingMedia.value.defaultVideoModel !== nextDefaultVideo) {
+          mediaOps.push({ op: 'set', path: ['defaultVideoModel'], value: nextDefaultVideo })
+        }
+        if (mediaOps.length > 0) {
+          await rpc('settings', 'mutate', {
+            ns: mediaNs,
+            expectedRevision: existingMedia.expectedRevision,
+            ops: mediaOps,
+          })
+        }
+      }
+
       if (setDefaultModel && catalog.defaultSelection) {
         let currentCatalog: unknown
         try {
@@ -291,7 +405,7 @@ export function dianziModels(invoke: Invoke, setDefaultModel?: SetDefaultModel) 
       return catalog.count
     }),
     clear: () => run(async () => {
-      const { providers: existingProviders, expectedRevision } = await read()
+      const { providers: existingProviders, expectedRevision, media: existingMedia } = await read()
       const ops: Record<string, unknown>[] = []
       for (const key of ALL_ROUTE_KEYS) {
         const previous = existingProviders[key]
@@ -302,6 +416,25 @@ export function dianziModels(invoke: Invoke, setDefaultModel?: SetDefaultModel) 
       await unset()
       if (ops.length > 0) {
         await rpc('settings', 'mutate', { ns, expectedRevision, ops })
+      }
+      if (existingMedia) {
+        const mediaOps: Record<string, unknown>[] = []
+        if (!isDeepStrictEqual(existingMedia.value.models, [])) {
+          mediaOps.push({ op: 'set', path: ['models'], value: [] })
+        }
+        if (existingMedia.value.defaultImageModel !== '') {
+          mediaOps.push({ op: 'set', path: ['defaultImageModel'], value: '' })
+        }
+        if (existingMedia.value.defaultVideoModel !== '') {
+          mediaOps.push({ op: 'set', path: ['defaultVideoModel'], value: '' })
+        }
+        if (mediaOps.length > 0) {
+          await rpc('settings', 'mutate', {
+            ns: mediaNs,
+            expectedRevision: existingMedia.expectedRevision,
+            ops: mediaOps,
+          })
+        }
       }
       return true
     }),

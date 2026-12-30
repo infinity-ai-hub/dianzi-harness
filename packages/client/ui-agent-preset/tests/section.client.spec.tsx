@@ -13,7 +13,13 @@ const translations: ReadonlyMap<string, string> = new Map(Object.entries(en))
 function unusedHook(): never {
   throw new Error('This section does not read global slot sources')
 }
-function view(partial: Partial<AgentPresetSectionState> = {}, startCreatorDraft?: () => void, outerClose?: () => void, enabled = true) {
+function view(
+  partial: Partial<AgentPresetSectionState> = {},
+  startCreatorDraft?: () => void,
+  outerClose?: () => void,
+  enabled = true,
+  renderSlot: AgentPresetSectionProps['renderSlot'] = () => null,
+) {
   const developerTools = createSnapshotStore(enabled)
   const store = createSnapshotStore<AgentPresetSectionState>({ status: 'ready', error: null,
     saving: false, rows: [{ id: 'standard', isDefault: true }, { id: 'mine', name: 'Mine', isDefault: false }],
@@ -22,6 +28,7 @@ function view(partial: Partial<AgentPresetSectionState> = {}, startCreatorDraft?
     close: vi.fn() }
   const props: AgentPresetSectionProps = { ...actions,
     ...(startCreatorDraft === undefined ? {} : { startCreatorDraft }),
+    renderSlot,
     usePanelInfo: unusedHook, useSessions: unusedHook, useSessionStatus: unusedHook, useSessionRetainInfo: unusedHook,
     useWorkspaces: unusedHook, useResource: unusedHook,
     ...allowAllAccess,
@@ -302,4 +309,13 @@ it('renders descriptions and allows selection without resize observation', () =>
   expect(screen.getByText('Preset description')).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: `${en.setDefault}: Mine` }))
   expect(actions.makeDefault).toHaveBeenCalledWith('mine')
+})
+it('renders settings.agentPreset.top entries before the preset groups', () => {
+  view({}, undefined, undefined, true, (slotKey) => {
+    expect(slotKey).toBe('settings.agentPreset.top')
+    return <section data-testid="leading-group"><h3>Media generation</h3></section>
+  })
+  const leading = screen.getByTestId('leading-group')
+  const builtIn = screen.getByRole('heading', { name: en.builtInGroup })
+  expect(Boolean(leading.compareDocumentPosition(builtIn) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true)
 })

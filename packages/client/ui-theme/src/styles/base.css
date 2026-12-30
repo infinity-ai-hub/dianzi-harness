@@ -46,6 +46,7 @@ body:not([data-ds-dark-theme]) {
   --dsw-specific-sidebar-fill: #fff;
   --dsw-static-deepseek-50: #fff5f0;
   --dsw-static-deepseek-100: var(--dianzi-tint);
+  --dsw-static-deepseek-400: var(--dianzi-accent);
   --dsw-static-deepseek-450: var(--dianzi-accent);
   --dsw-static-deepseek-500: #d83c00;
   --dsw-static-deepseek-600: #b53505;
