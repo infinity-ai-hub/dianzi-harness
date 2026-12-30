@@ -144,4 +144,9 @@ if (location.protocol === `${SCHEME}:` && location.hostname === 'app') {
 if (process.isMainFrame && location.protocol === `${SCHEME}:` && location.hostname === 'app') {
   contextBridge.exposeInMainWorld('dianziAccount', (action: string, amount?: number, method?: string) =>
     ipcRenderer.invoke('dianzi:account', action, amount, method))
+  contextBridge.exposeInMainWorld('dianziAnalytics', {
+    trackModelSelect: (provider: string, model: string) => {
+      ipcRenderer.send('dianzi:analytics', 'model_select', { platform: provider, model_key: model })
+    },
+  })
 }

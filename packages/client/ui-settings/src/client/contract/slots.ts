@@ -120,6 +120,12 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
      * this declaration, preserving existing plugin registrations.
      */
     'settings.general.item': { kind: 'list'; scope: 'root'; owner: SettingsGeneralItemOwnerProps }
+    /**
+     * Additive settings groups rendered at the top of the Agent presets
+     * settings section, before the built-in and custom preset rosters.
+     * Registrants own their markup, state, persistence, and localized copy.
+     */
+    'settings.agentPreset.top': { kind: 'list'; scope: 'root'; owner: SettingsSectionOwnerProps }
   }
 }
 /** Built-in group item slots; custom groups declare their own SlotMap keys. */

@@ -3,6 +3,7 @@
 import { spawn, execFileSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
+import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { DESKTOP_HOST_PROTOCOL_VERSION } from '../src/host-protocol.ts'
@@ -65,7 +66,7 @@ async function launchElectron(): Promise<void> {
   const mainPort = debugPort('DSH_DESKTOP_MAIN_INSPECT_PORT', 9229)
   const rendererPort = debugPort('DSH_DESKTOP_RENDERER_DEBUG_PORT', 9222)
   const hostPort = debugPort('DSH_DESKTOP_HOST_INSPECT_PORT', 9230)
-  const { home, userData } = prepareDevelopmentState(APP_ROOT)
+  const { home, userData } = prepareDevelopmentState(APP_ROOT, process.env, join(homedir(), '.dianzi-dev'))
   const environment: NodeJS.ProcessEnv = {
     ...process.env,
     DSH_HOME: home,

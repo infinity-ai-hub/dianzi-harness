@@ -1,5 +1,6 @@
 /** Electron shell: desktop project ownership, custom protocol, windows, and lifecycle. */
 
+import { createDianziAnalytics, installDianziAnalyticsIpc } from './dianzi-analytics.ts'
 import { installDianzi } from './dianzi.ts'
 import { resolveDianziIdentity } from './dianzi-home.ts'
 import { checkDianziUpdate } from './dianzi-update.ts'
@@ -963,7 +964,13 @@ async function main(): Promise<void> {
       || !event.senderFrame.url.startsWith('dsh-app://app/')) throw new Error('Rejected Platform command')
     return owner
   }
-  installDianzi(assertMainApplication, () => welcomeBackend?.models)
+  const dianziAnalytics = createDianziAnalytics({
+    userDataDir: app.getPath('userData'),
+    appVersion: app.getVersion(),
+    isPackaged: app.isPackaged,
+    isBeta: dianziIdentity?.isBeta === true,
+  })
+  installDianzi(assertMainApplication, () => welcomeBackend?.models, dianziAnalytics)
   installFileActions(assertMainApplication, () => hostUrl)
   ipcMain.on(PLATFORM_IPC.bootstrap, (event) => {
     try { event.returnValue = platformView.bootstrap(event) }
@@ -1082,6 +1089,7 @@ async function main(): Promise<void> {
     return window !== undefined && !window.isDestroyed() && event.sender === window.webContents
       && event.senderFrame === window.webContents.mainFrame && event.senderFrame.url.startsWith(`${SCHEME}://app/`)
   }
+  installDianziAnalyticsIpc(fromProductDocument, dianziAnalytics)
   ipcMain.on(DESKTOP_IPC.onboardingActive, (event, active: unknown) => {
     const window = mainWindow
     if (window === undefined || !fromProductDocument(event) || typeof active !== 'boolean') return
@@ -1881,6 +1889,7 @@ async function main(): Promise<void> {
   })
 
   mainWindow = createMainWindow()
+  void dianziAnalytics.trackStartup()
   if (typeof manifest !== 'object' || manifest === null) throw new Error('desktop policy: invalid application manifest')
   const developmentPolicy = app.isPackaged ? undefined : process.env.DSH_DESKTOP_MANDATORY_UPDATE_CONFIG
   const policyInput: unknown = app.isPackaged

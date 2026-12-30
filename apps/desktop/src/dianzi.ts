@@ -1,4 +1,5 @@
 /** Desktop account commands using system-browser PKCE sign-in and a loopback callback. */
+import type { DianziAnalytics } from './dianzi-analytics.ts'
 import type { dianziModels } from './dianzi-models.ts'
 import { app, ipcMain, safeStorage, shell, type BrowserWindow, type IpcMainInvokeEvent } from 'electron'
 import { createHash, randomBytes } from 'node:crypto'
@@ -15,6 +16,7 @@ interface Session {
   sid: string
   expires: number
   owner: BrowserWindow
+  userId?: string
 }
 
 interface StoredSession {
@@ -99,13 +101,20 @@ function parseSessionBundle(owner: BrowserWindow, body: unknown): Session | unde
   const expires = data.access_expires_at
   const sessionObj = data.session as Record<string, unknown> | undefined
   const sid = sessionObj?.sid
+  const userObj = data.user as Record<string, unknown> | undefined
+  const rawUserId = userObj?.id
+  const userId = typeof rawUserId === 'number' && Number.isSafeInteger(rawUserId) && rawUserId > 0
+    ? String(rawUserId)
+    : typeof rawUserId === 'string' && rawUserId.trim() !== ''
+      ? rawUserId.trim()
+      : undefined
   if (typeof token !== 'string' || !token
     || typeof refreshToken !== 'string' || !refreshToken
     || typeof sid !== 'string' || !sid
     || typeof expires !== 'number' || expires * 1000 <= Date.now()) {
     return undefined
   }
-  return { token, refreshToken, sid, expires, owner }
+  return { token, refreshToken, sid, expires, owner, ...(userId !== undefined ? { userId } : {}) }
 }
 
 function callbackHtml(title: string, message: string): string {
@@ -118,12 +127,14 @@ function callbackHtml(title: string, message: string): string {
 
 /**
  * Install the fixed account operations for the main application.
- * @param backend - Current private Host model operations.
  * @param authorize - Validate the current product frame.
+ * @param backend - Current private Host model operations.
+ * @param analytics - Optional desktop GA4 analytics tracker.
  */
 export function installDianzi(
   authorize: (event: IpcMainInvokeEvent) => BrowserWindow,
   backend?: () => ReturnType<typeof dianziModels> | undefined,
+  analytics?: DianziAnalytics,
 ) {
   let session: Session | undefined
   let signingOut = false
@@ -143,6 +154,7 @@ export function installDianzi(
       })
       if (response.status === 401 || response.status === 403) {
         session = undefined
+        analytics?.setUserId(undefined)
         await backend?.()?.clear()
         clearStoredSession()
         return false
@@ -151,6 +163,7 @@ export function installDianzi(
       const refreshed = parseSessionBundle(owner, await response.json())
       if (!refreshed) return false
       session = refreshed
+      analytics?.setUserId(refreshed.userId)
       saveStoredSession({ refreshToken: refreshed.refreshToken, sid: refreshed.sid })
       return true
     } catch (error) {
@@ -251,6 +264,7 @@ export function installDianzi(
             }
             session = nextSession
             saveStoredSession({ refreshToken: nextSession.refreshToken, sid: nextSession.sid })
+            void analytics?.trackLogin(mode === 'register' ? 'register' : 'browser_pkce', nextSession.userId)
             respondHtml(200, '登录成功', '已完成点子开工桌面端授权，您可以关闭此页面并返回应用。')
             if (!owner.isDestroyed()) {
               if (owner.isMinimized?.()) owner.restore?.()
@@ -354,6 +368,7 @@ export function installDianzi(
           if (response.status !== 401 && (!response.ok || (await response.json())?.success !== true)) return
           if (session !== current) return
           session = undefined
+          analytics?.setUserId(undefined)
           clearStoredSession()
           return true
         } finally {
@@ -379,6 +394,7 @@ export function installDianzi(
     if (session !== current) return
     if (res.status === 401) {
       session = undefined
+      analytics?.setUserId(undefined)
       await backend?.()?.clear()
       return null
     }
@@ -388,6 +404,10 @@ export function installDianzi(
     const data = body.data
     if (action === 'overview') {
       const { id, display_name, username, email, quota } = data
+      if (current.userId === undefined && (typeof id === 'number' || typeof id === 'string')) {
+        current.userId = String(id)
+        analytics?.setUserId(current.userId)
+      }
       return { id, display_name, username, email, quota }
     }
     if (action === 'orders') return data.items.slice(0, 5).map(({ trade_no, money, currency, status, create_time }: Record<string, unknown>) =>

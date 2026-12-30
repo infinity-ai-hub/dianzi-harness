@@ -2,6 +2,12 @@
     - id: remote-config
       name: '@deepseek-ai/dsh-remote-config'
       disabled: true
+    - id: tool-media
+      name: '@deepseek-ai/dsh-tool-media'
+      config:
+        baseURL: https://platform.dianzikaigong.com
+        apiKeyEnv: DSH_DIANZI_HARNESS_API_KEY
+        confirmVideoGeneration: true
 
 # Disable DeepSeek account, official model routes, BYOK model settings, and telemetry on Desktop.
 - id: deepseek-account
