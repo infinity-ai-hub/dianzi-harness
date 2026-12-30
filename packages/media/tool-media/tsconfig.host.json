@@ -10,7 +10,6 @@
     "src/adapters/*.ts"
   ],
   "references": [
-    { "path": "../../../vendor/cosmokit" },
     { "path": "../../../vendor/cordis" },
     { "path": "../../../vendor/loader" },
     { "path": "../../../vendor/schemastery" },

@@ -4,8 +4,7 @@
  * and authenticated HTTP Range streaming for local media files.
  * @module @deepseek-ai/dsh-tool-media
  */
-import { isVolatile, type Volatile } from '@deepseek-ai/cosmokit'
-import type { Context } from '@deepseek-ai/cordis'
+import type { Context, Volatile } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/cordis-plugin-loader'
 import z from '@deepseek-ai/schemastery'
 import type {} from '@deepseek-ai/dsh-agent'
@@ -127,8 +126,12 @@ export const Config = z.object({
   videoPollIntervalMs: z.number().default(DEFAULT_VIDEO_POLL_INTERVAL_MS),
 })
 
+function isVolatileRef<T>(value: T | Volatile<T>): value is Volatile<T> {
+  return typeof value === 'object' && value !== null && 'get' in value && typeof value.get === 'function'
+}
+
 function readConfigSnapshot(config: MediaPluginRuntimeConfig): MediaPluginConfig {
-  const models: MediaModelEntry[] = isVolatile(config.models)
+  const models: MediaModelEntry[] = isVolatileRef(config.models)
     ? config.models.get().map(item => ({
       id: item.id,
       ...(item.name === undefined ? {} : { name: item.name }),
@@ -145,9 +148,9 @@ function readConfigSnapshot(config: MediaPluginRuntimeConfig): MediaPluginConfig
       }),
     }))
     : config.models
-  const defaultImageModel = isVolatile(config.defaultImageModel) ? config.defaultImageModel.get() : config.defaultImageModel
-  const defaultVideoModel = isVolatile(config.defaultVideoModel) ? config.defaultVideoModel.get() : config.defaultVideoModel
-  const confirmVideoGeneration = isVolatile(config.confirmVideoGeneration)
+  const defaultImageModel = isVolatileRef(config.defaultImageModel) ? config.defaultImageModel.get() : config.defaultImageModel
+  const defaultVideoModel = isVolatileRef(config.defaultVideoModel) ? config.defaultVideoModel.get() : config.defaultVideoModel
+  const confirmVideoGeneration = isVolatileRef(config.confirmVideoGeneration)
     ? config.confirmVideoGeneration.get()
     : config.confirmVideoGeneration
   return {
